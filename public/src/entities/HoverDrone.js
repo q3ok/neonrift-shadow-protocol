@@ -24,6 +24,9 @@ export class HoverDrone extends Enemy {
     this._stunTimer = 0;
     this.damage = 1;
     this.scoreValue = 200;
+    /** @type {number} Telegraph charge glow before firing */
+    this._telegraphTimer = 0;
+    this._telegraphMax = 10;
     /** @type {Array<{x:number,y:number,vx:number,vy:number}>} */
     this.pendingProjectiles = [];
     this._hoverY = y;
@@ -95,16 +98,23 @@ export class HoverDrone extends Enemy {
       case 'ALERT':
         this.facing = dx > 0 ? 1 : -1;
         this.vx = 0;
-        if (dist < this.detectionRange && this._fireCooldown <= 0) {
-          this.state = 'ATTACK';
-          this._fireCooldown = this._fireRate;
-          const angle = Math.atan2(dy, dx);
-          this.pendingProjectiles.push({
-            x: this.x + this.width / 2,
-            y: this.y + this.height,
-            vx: Math.cos(angle) * 4,
-            vy: Math.sin(angle) * 4,
-          });
+        // Start telegraph before firing
+        if (dist < this.detectionRange && this._fireCooldown <= 0 && this._telegraphTimer <= 0) {
+          this._telegraphTimer = this._telegraphMax;
+        }
+        if (this._telegraphTimer > 0) {
+          this._telegraphTimer--;
+          if (this._telegraphTimer <= 0) {
+            this.state = 'ATTACK';
+            this._fireCooldown = this._fireRate;
+            const angle = Math.atan2(dy, dx);
+            this.pendingProjectiles.push({
+              x: this.x + this.width / 2,
+              y: this.y + this.height,
+              vx: Math.cos(angle) * 4,
+              vy: Math.sin(angle) * 4,
+            });
+          }
         }
         if (dist > this.detectionRange * 2) {
           this.state = 'PATROL';
@@ -125,14 +135,20 @@ export class HoverDrone extends Enemy {
    */
   render(ctx, camX, camY) {
     if (!this.active) return;
+    const screenX = Math.round(this.x - camX);
+    const screenY = Math.round(this.y - camY);
+    if (this._isCorpse) {
+      ctx.globalAlpha = this._deathAlpha;
+    }
     SpriteRenderer.drawHoverDrone(
-      ctx,
-      Math.round(this.x - camX),
-      Math.round(this.y - camY),
-      this.facing,
-      this.state,
-      this.frame,
-      this.state === 'HURT'
+      ctx, screenX, screenY,
+      this.facing, this.state, this.frame,
+      this.state === 'HURT', this._telegraphTimer
     );
+    if (this._isCorpse) {
+      ctx.globalAlpha = 1;
+    } else {
+      this.renderHealthBar(ctx, screenX, screenY);
+    }
   }
 }

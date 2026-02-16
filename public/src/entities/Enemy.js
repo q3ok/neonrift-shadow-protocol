@@ -35,6 +35,22 @@ export class Enemy {
     this.pendingProjectiles = [];
     /** @type {Array<Object>} Enemies to spawn (boss adds) */
     this.pendingEnemies = [];
+    /** @type {boolean} Whether this enemy is immune to trap damage */
+    this.trapImmune = false;
+    /** @type {string|null} Display name for boss HP bar (null = standard enemy) */
+    this.displayName = null;
+    /** @type {boolean} Whether this enemy is a corpse (dead but still rendered) */
+    this._isCorpse = false;
+    /** @type {number} Frames since becoming a corpse */
+    this._corpseTimer = 0;
+    /** @type {number} Alpha for corpse fade-out (1.0 → 0.0) */
+    this._deathAlpha = 1.0;
+    /** @type {number} Telegraph timer for attack wind-up visual (0 = no telegraph) */
+    this._telegraphTimer = 0;
+    /** @type {number} Max telegraph duration for calculating visual progress */
+    this._telegraphMax = 0;
+    /** @type {number} Total number of phases (0 = non-boss) */
+    this._maxPhase = 0;
   }
 
   /**
@@ -85,14 +101,88 @@ export class Enemy {
       return;
     }
 
-    // Handle death
+    // Handle death — transition to corpse instead of deactivating
     if (this.state === 'DEAD') {
       this._deathTimer--;
-      if (this._deathTimer <= 0) {
-        this.active = false;
+      if (this._deathTimer <= 0 && !this._isCorpse) {
+        // Become a corpse instead of immediately deactivating
+        this._isCorpse = true;
+        this._corpseTimer = 0;
+        this._deathAlpha = 0.3;
       }
       return;
     }
+  }
+
+  /**
+   * Update corpse state (called separately from main update).
+   * @returns {boolean} true if corpse should be removed
+   */
+  updateCorpse() {
+    this._corpseTimer++;
+    // After 300 frames (5 seconds), start fading over 60 frames
+    if (this._corpseTimer > 300) {
+      this._deathAlpha -= (0.3 / 60);
+      if (this._deathAlpha <= 0) {
+        this._deathAlpha = 0;
+        this.active = false;
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Render enemy HP bar above sprite. Only shows when damaged.
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {number} screenX Enemy screen X
+   * @param {number} screenY Enemy screen Y
+   */
+  renderHealthBar(ctx, screenX, screenY) {
+    if (this.health >= this.maxHealth) return;
+    if (this.state === 'DEAD' || this._isCorpse) return;
+
+    const barWidth = Math.max(this.width - 4, 20);
+    const barHeight = this.width >= 36 ? 4 : 3;
+    const barX = screenX + (this.width - barWidth) / 2;
+    const barY = screenY - 6 - barHeight;
+
+    // Don't render if off-screen
+    if (barX + barWidth < 0 || barX > 960 || barY < 0 || barY > 540) return;
+
+    const hpRatio = this.health / this.maxHealth;
+
+    // Background track
+    ctx.fillStyle = '#1a1a2e';
+    ctx.fillRect(barX, barY, barWidth, barHeight);
+
+    // Fill bar — color based on HP %
+    let fillColor;
+    if (hpRatio > 0.6) {
+      fillColor = '#00f0ff'; // Cyan
+    } else if (hpRatio > 0.3) {
+      fillColor = '#ffaa00'; // Amber
+    } else {
+      // Red with pulse
+      const pulse = 0.7 + Math.sin(this.frame * 0.15) * 0.3;
+      ctx.globalAlpha = pulse;
+      fillColor = '#ff3333';
+    }
+
+    ctx.fillStyle = fillColor;
+    ctx.fillRect(barX, barY, barWidth * hpRatio, barHeight);
+    ctx.globalAlpha = 1;
+
+    // Low HP glow
+    if (hpRatio <= 0.3) {
+      ctx.fillStyle = 'rgba(255,51,51,0.2)';
+      ctx.fillRect(barX - 2, barY - 2, barWidth + 4, barHeight + 4);
+    }
+
+    // Border
+    ctx.strokeStyle = '#333355';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(barX, barY, barWidth, barHeight);
   }
 
   /**

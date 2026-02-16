@@ -11,6 +11,7 @@ import { LaserTrap } from './LaserTrap.js';
 import { SpikeTrap } from './SpikeTrap.js';
 import { DataShard } from './DataShard.js';
 import { HealthPack } from './HealthPack.js';
+import { LifeShard } from './LifeShard.js';
 
 export class EntityFactory {
   /**
@@ -69,5 +70,14 @@ export class EntityFactory {
    */
   static createHealthPack(data) {
     return new HealthPack(data.x, data.y);
+  }
+
+  /**
+   * Create a life shard from level data.
+   * @param {Object} data Life shard data with {x, y, id}
+   * @returns {LifeShard}
+   */
+  static createLifeShard(data) {
+    return new LifeShard(data.x, data.y, data.id);
   }
 }

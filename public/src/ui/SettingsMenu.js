@@ -1,5 +1,5 @@
 /**
- * @fileoverview Settings menu — volume, scanlines toggle, etc.
+ * @fileoverview Settings menu — volume, scanlines toggle, difficulty, etc.
  */
 
 import { CONFIG } from '../data/config.js';
@@ -13,10 +13,19 @@ export class SettingsMenu {
   constructor(audio, effects) {
     this.audio = audio;
     this.effects = effects;
+
+    /** @type {Function|null} Callback to get current difficulty */
+    this._getDifficulty = null;
+    /** @type {Function|null} Callback to set difficulty */
+    this._setDifficulty = null;
+    /** @type {boolean} Whether difficulty changing is locked (hardcore) */
+    this._difficultyLocked = false;
+
     this.items = [
       { label: 'VOLUME', type: 'slider', getValue: () => audio.volume, setValue: (v) => audio.setVolume(v), step: 0.1 },
       { label: 'MUTE', type: 'toggle', getValue: () => audio.muted, toggle: () => audio.toggleMute() },
       { label: 'SCANLINES', type: 'toggle', getValue: () => effects.scanlinesEnabled, toggle: () => effects.toggleScanlines() },
+      { label: 'DIFFICULTY', type: 'difficulty' },
       { label: 'BACK', type: 'action' },
     ];
     this.selected = 0;
@@ -25,6 +34,18 @@ export class SettingsMenu {
 
   reset() {
     this.selected = 0;
+  }
+
+  /**
+   * Set difficulty callbacks for mid-game difficulty changing.
+   * @param {Function} getter Returns current difficulty ID string
+   * @param {Function} setter Accepts new difficulty ID string
+   * @param {boolean} locked Whether difficulty is locked (hardcore)
+   */
+  setDifficultyCallbacks(getter, setter, locked) {
+    this._getDifficulty = getter;
+    this._setDifficulty = setter;
+    this._difficultyLocked = locked;
   }
 
   /**
@@ -54,6 +75,31 @@ export class SettingsMenu {
       if (input.isKeyPressed('arrowright') || input.isKeyPressed('d')) {
         item.setValue(Math.min(1, item.getValue() + item.step));
         this.audio.playMenuMove();
+      }
+    }
+
+    if (item.type === 'difficulty' && this._getDifficulty && !this._difficultyLocked) {
+      const order = CONFIG.DIFFICULTY_ORDER;
+      const currentId = this._getDifficulty();
+      const currentIdx = order.indexOf(currentId);
+
+      if (input.isKeyPressed('arrowleft') || input.isKeyPressed('a')) {
+        // Can't switch TO or FROM hardcore mid-game
+        const newIdx = Math.max(0, currentIdx - 1);
+        const newId = order[newIdx];
+        if (!CONFIG.DIFFICULTY[newId].hardcore) {
+          this._setDifficulty(newId);
+          this.audio.playMenuMove();
+        }
+      }
+      if (input.isKeyPressed('arrowright') || input.isKeyPressed('d')) {
+        const newIdx = Math.min(order.length - 1, currentIdx + 1);
+        const newId = order[newIdx];
+        // Can't switch TO hardcore mid-game
+        if (!CONFIG.DIFFICULTY[newId].hardcore) {
+          this._setDifficulty(newId);
+          this.audio.playMenuMove();
+        }
       }
     }
 
@@ -88,7 +134,7 @@ export class SettingsMenu {
       color: CONFIG.COLORS.AMBER, size: 28, glow: true, glowBlur: 12,
     });
 
-    const menuY = 160;
+    const menuY = 150;
     for (let i = 0; i < this.items.length; i++) {
       const item = this.items[i];
       const iy = menuY + i * 48;
@@ -119,6 +165,24 @@ export class SettingsMenu {
         const val = item.getValue() ? 'ON' : 'OFF';
         const valColor = item.getValue() ? CONFIG.COLORS.GREEN : CONFIG.COLORS.RED;
         BitmapFont.draw(ctx, val, cx + 80, iy, { color: valColor, size: 18 });
+      } else if (item.type === 'difficulty') {
+        const isLocked = this._difficultyLocked;
+        const labelColor = isLocked ? '#444466' : color;
+        BitmapFont.draw(ctx, item.label, cx - 180, iy, { color: labelColor, size: 18 });
+
+        if (this._getDifficulty) {
+          const diffId = this._getDifficulty();
+          const diffPreset = CONFIG.DIFFICULTY[diffId];
+          const diffLabel = diffPreset ? diffPreset.label : diffId;
+          const diffColor = isLocked ? '#444466' : CONFIG.COLORS.AMBER;
+          BitmapFont.draw(ctx, diffLabel, cx + 20, iy, { color: diffColor, size: 16 });
+
+          if (isLocked) {
+            BitmapFont.draw(ctx, '(LOCKED)', cx + 20, iy + 18, { color: '#333344', size: 10 });
+          } else if (isSelected) {
+            BitmapFont.draw(ctx, '<  >', cx - 10, iy, { color: '#444466', size: 16 });
+          }
+        }
       } else {
         BitmapFont.drawCentered(ctx, item.label, cx, iy, { color, size: 20, glow: isSelected });
       }

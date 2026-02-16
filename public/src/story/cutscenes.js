@@ -13,6 +13,16 @@ export const CUTSCENES = {
   before_1: {
     steps: [
       { type: 'transition', style: 'fade_in', duration: 60 },
+      {
+        type: 'animated_scene', duration: 180,
+        background: { theme: 'undergrid' },
+        camera: { fromX: -200, fromY: 0, toX: 0, toY: 0 },
+        particles: 'rain',
+        actors: [
+          { type: 'player', x: 900, y: 400, toX: 500, toY: 400, action: 'walk', facing: -1 },
+        ],
+        text: 'Neo-Shenzhen 7. Year 2189.',
+      },
       { type: 'scene', description: 'Dark city skyline, neon rain' },
       { type: 'dialog', speaker: 'NARRATOR', text: 'Neo-Shenzhen 7. Year 2189. A city of 80 million souls, all connected to the Nexon Grid.' },
       { type: 'dialog', speaker: 'NARRATOR', text: 'AXIOM \u2014 the corporate AI that runs everything. Power. Water. Security. Memory.' },
@@ -31,6 +41,15 @@ export const CUTSCENES = {
   after_4: {
     steps: [
       { type: 'transition', style: 'fade_in', duration: 40 },
+      {
+        type: 'animated_scene', duration: 120,
+        background: { theme: 'undergrid' },
+        particles: 'sparks',
+        actors: [
+          { type: 'player', x: 460, y: 380, action: 'idle', facing: 1 },
+        ],
+        text: 'The wreckage smolders...',
+      },
       { type: 'scene', description: 'Kael stands over defeated Warden Frame wreckage' },
       { type: 'dialog', speaker: 'KAEL', text: 'The Warden is down. That\'s one less barrier between me and AXIOM.' },
       { type: 'scene', description: 'Holographic comm activates \u2014 a woman\'s face, partially glitched' },
@@ -47,6 +66,16 @@ export const CUTSCENES = {
   before_7: {
     steps: [
       { type: 'transition', style: 'fade_in', duration: 40 },
+      {
+        type: 'animated_scene', duration: 150,
+        background: { theme: 'midwire' },
+        particles: 'rain',
+        actors: [
+          { type: 'player', x: 300, y: 380, action: 'idle', facing: 1 },
+          { type: 'dekker', x: 900, y: 380, toX: 600, toY: 380, action: 'walk', facing: -1 },
+        ],
+        text: 'A shadow emerges...',
+      },
       { type: 'scene', description: 'Rain-soaked rooftop, neon signs flickering' },
       { type: 'dialog', speaker: 'KAEL', text: 'Nexon Tower. The belly of the beast.' },
       { type: 'scene', description: 'A shadowy figure appears behind Kael' },
@@ -81,6 +110,16 @@ export const CUTSCENES = {
   before_12: {
     steps: [
       { type: 'transition', style: 'fade_in', duration: 40 },
+      {
+        type: 'animated_scene', duration: 200,
+        background: { theme: 'spire' },
+        camera: { fromX: 0, fromY: 200, toX: 0, toY: -100 },
+        particles: 'energy',
+        actors: [
+          { type: 'axiom_text', y: 270, text: 'PROTOCOL ZERO' },
+        ],
+        text: 'The Spire hums with terrible power...',
+      },
       { type: 'scene', description: 'Massive chamber, AXIOM\'s core pulsing with energy' },
       { type: 'dialog', speaker: 'AXIOM', text: 'Kael Voss. Probability of your arrival: 12.7%. Fascinating.' },
       { type: 'dialog', speaker: 'KAEL', text: 'Your math is off. I\'m right here.' },
@@ -114,6 +153,16 @@ export const CUTSCENES = {
       { type: 'dialog', speaker: 'MIRA', text: 'But they\'ll do it with free minds. That has to count for something.' },
       { type: 'dialog', speaker: 'KAEL', text: 'It does.' },
       { type: 'transition', style: 'fade_out', duration: 60 },
+      {
+        type: 'animated_scene', duration: 240,
+        background: {
+          gradient: [[0, '#0a0a12'], [0.4, '#1a0828'], [0.7, '#331a08'], [1.0, '#ff8844']],
+        },
+        actors: [
+          { type: 'player', x: 460, y: 340, action: 'idle', facing: 1 },
+        ],
+        text: 'Dawn breaks over Neo-Shenzhen 7.',
+      },
       { type: 'text', lines: ['NEO-SHENZHEN 7 SURVIVED.', 'SHADOW PROTOCOL WAS DESTROYED.'], duration: 240 },
       { type: 'text', lines: ['BUT THE FIGHT FOR FREEDOM...', 'NEVER TRULY ENDS.'], duration: 240 },
       { type: 'text', lines: ['NEONRIFT: SHADOW PROTOCOL'], duration: 180 },

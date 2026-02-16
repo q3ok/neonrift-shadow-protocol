@@ -38,6 +38,12 @@ export class AxiomCore extends Enemy {
     this._teleportTimer = 0;
     this._arenaWidth = 40 * CONFIG.TILE_SIZE;
     this._arenaHeight = 25 * CONFIG.TILE_SIZE;
+    this.trapImmune = true;
+    this.displayName = 'AXIOM CORE';
+    this._maxPhase = 4;
+    /** @type {number} Telegraph wind-up before major attacks */
+    this._telegraphTimer = 0;
+    this._telegraphMax = 25;
   }
 
   /** Current phase based on HP */
@@ -133,6 +139,11 @@ export class AxiomCore extends Enemy {
         break;
 
       case 'BARRAGE':
+        // Telegraph before barrage starts firing
+        if (this._telegraphTimer > 0) {
+          this._telegraphTimer--;
+          break;
+        }
         this._actionTimer--;
         if (this._actionTimer % 20 === 0 && this._barrageCount > 0) {
           this._barrageCount--;
@@ -153,6 +164,10 @@ export class AxiomCore extends Enemy {
         break;
 
       case 'LASER_GRID':
+        if (this._telegraphTimer > 0) {
+          this._telegraphTimer--;
+          break;
+        }
         this._actionTimer--;
         if (this._actionTimer <= 0) {
           this._action = 'IDLE';
@@ -170,6 +185,10 @@ export class AxiomCore extends Enemy {
         break;
 
       case 'GROUND_SPIKES':
+        if (this._telegraphTimer > 0) {
+          this._telegraphTimer--;
+          break;
+        }
         this._actionTimer--;
         if (this._actionTimer % 15 === 0) {
           this.pendingProjectiles.push(
@@ -195,14 +214,17 @@ export class AxiomCore extends Enemy {
       this._action = 'BARRAGE';
       this._barrageCount = 3;
       this._actionTimer = 60;
+      this._telegraphTimer = this._telegraphMax;
     } else if (phase === 2) {
       if (roll < 0.5) {
         this._action = 'BARRAGE';
         this._barrageCount = 3;
         this._actionTimer = 60;
+        this._telegraphTimer = this._telegraphMax;
       } else {
         this._action = 'LASER_GRID';
         this._actionTimer = 90;
+        this._telegraphTimer = this._telegraphMax;
       }
     } else if (phase === 3) {
       if (roll < 0.3) {
@@ -210,10 +232,12 @@ export class AxiomCore extends Enemy {
       } else if (roll < 0.6) {
         this._action = 'GROUND_SPIKES';
         this._actionTimer = 60;
+        this._telegraphTimer = this._telegraphMax;
       } else {
         this._action = 'BARRAGE';
         this._barrageCount = 4;
         this._actionTimer = 80;
+        this._telegraphTimer = this._telegraphMax;
       }
     } else {
       if (roll < 0.2) {
@@ -221,13 +245,16 @@ export class AxiomCore extends Enemy {
       } else if (roll < 0.4) {
         this._action = 'GROUND_SPIKES';
         this._actionTimer = 75;
+        this._telegraphTimer = this._telegraphMax;
       } else if (roll < 0.7) {
         this._action = 'BARRAGE';
         this._barrageCount = 5;
         this._actionTimer = 100;
+        this._telegraphTimer = this._telegraphMax;
       } else {
         this._action = 'LASER_GRID';
         this._actionTimer = 60;
+        this._telegraphTimer = this._telegraphMax;
       }
     }
   }
@@ -301,19 +328,20 @@ export class AxiomCore extends Enemy {
    */
   render(ctx, camX, camY) {
     if (!this.active) return;
+    const screenX = Math.round(this.x - camX);
+    const screenY = Math.round(this.y - camY);
+    if (this._isCorpse) {
+      ctx.globalAlpha = this._deathAlpha;
+    }
     SpriteRenderer.drawAxiomCore(
-      ctx,
-      Math.round(this.x - camX),
-      Math.round(this.y - camY),
-      this.facing,
-      this.state,
-      this.frame,
-      this.phase,
-      this._action,
-      this._actionTimer,
-      this._shieldActive,
-      this._teleporting,
-      this.state === 'HURT'
+      ctx, screenX, screenY,
+      this.facing, this.state, this.frame,
+      this.phase, this._action, this._actionTimer,
+      this._shieldActive, this._teleporting,
+      this.state === 'HURT', this._telegraphTimer
     );
+    if (this._isCorpse) {
+      ctx.globalAlpha = 1;
+    }
   }
 }

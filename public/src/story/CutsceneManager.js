@@ -4,6 +4,7 @@
 
 import { CONFIG } from '../data/config.js';
 import { BitmapFont } from '../rendering/BitmapFont.js';
+import { SpriteRenderer } from '../rendering/SpriteRenderer.js';
 import { CUTSCENES } from './cutscenes.js';
 
 // ─── Character portrait palette data ───────────────
@@ -98,6 +99,20 @@ export class CutsceneManager {
     // Rain particles for ambiance
     /** @type {{x:number,y:number,speed:number,len:number}[]} */
     this._rain = [];
+
+    // Animated scene state
+    /** @type {number} Animated scene total duration (frames) */
+    this._sceneDuration = 0;
+    /** @type {number} Animated scene elapsed frames */
+    this._sceneFrame = 0;
+    /** @type {Object|null} Scene camera pan config */
+    this._sceneCamera = null;
+    /** @type {Array} Scene actor definitions */
+    this._sceneActors = [];
+    /** @type {string|null} Scene particle type */
+    this._sceneParticles = null;
+    /** @type {Object|null} Scene background config */
+    this._sceneBackground = null;
     for (let i = 0; i < 40; i++) {
       this._rain.push({
         x: Math.random() * CONFIG.WIDTH,
@@ -162,6 +177,13 @@ export class CutsceneManager {
       this._textDisplayTimer = 0;
       this._textDisplayDuration = step.duration || 180;
       this._textComplete = false;
+    } else if (step.type === 'animated_scene') {
+      this._sceneDuration = step.duration || 180;
+      this._sceneFrame = 0;
+      this._sceneCamera = step.camera || null;
+      this._sceneActors = step.actors || [];
+      this._sceneParticles = step.particles || null;
+      this._sceneBackground = step.background || null;
     }
   }
 
@@ -285,6 +307,18 @@ export class CutsceneManager {
         this._nextStep();
       }
     }
+
+    // ── Animated scene step ──
+    else if (step.type === 'animated_scene') {
+      this._sceneFrame++;
+      const progress = Math.min(this._sceneFrame / this._sceneDuration, 1);
+      if (step.onUpdate) step.onUpdate(progress);
+      if (this._sceneFrame >= this._sceneDuration) {
+        this._nextStep();
+      } else if (input.isKeyPressed('enter') || input.isKeyPressed(' ')) {
+        this._nextStep();
+      }
+    }
   }
 
   /**
@@ -349,6 +383,8 @@ export class CutsceneManager {
       });
     } else if (step.type === 'text') {
       this._renderTextCard(ctx, step);
+    } else if (step.type === 'animated_scene') {
+      this._renderAnimatedScene(ctx, step);
     }
 
     // ── Glitch overlay ──
@@ -718,6 +754,206 @@ export class CutsceneManager {
     }
 
     ctx.globalAlpha = 1;
+  }
+
+  // ─── Animated scene rendering ─────────────────────
+
+  /**
+   * Smoothstep interpolation.
+   * @param {number} t 0-1
+   * @returns {number} Smoothed 0-1
+   */
+  _smoothstep(t) {
+    t = Math.max(0, Math.min(1, t));
+    return t * t * (3 - 2 * t);
+  }
+
+  /**
+   * Render an animated_scene step — actors on themed backgrounds with camera pan.
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {Object} step
+   */
+  _renderAnimatedScene(ctx, step) {
+    const progress = Math.min(this._sceneFrame / this._sceneDuration, 1);
+    const sm = this._smoothstep(progress);
+
+    // ── Background ──
+    const bg = this._sceneBackground || {};
+    if (bg.gradient) {
+      // Custom gradient background
+      const grd = ctx.createLinearGradient(0, 0, 0, CONFIG.HEIGHT);
+      for (const stop of bg.gradient) {
+        grd.addColorStop(stop[0], stop[1]);
+      }
+      ctx.fillStyle = grd;
+      ctx.fillRect(0, 0, CONFIG.WIDTH, CONFIG.HEIGHT);
+    }
+
+    if (bg.theme) {
+      this._drawSceneParallax(ctx, bg.theme, sm);
+    }
+
+    // ── Camera pan offset ──
+    let camOX = 0, camOY = 0;
+    if (this._sceneCamera) {
+      const c = this._sceneCamera;
+      camOX = (c.fromX || 0) + ((c.toX || 0) - (c.fromX || 0)) * sm;
+      camOY = (c.fromY || 0) + ((c.toY || 0) - (c.fromY || 0)) * sm;
+    }
+
+    // ── Scene particles ──
+    if (this._sceneParticles === 'rain') {
+      ctx.strokeStyle = 'rgba(0,240,255,0.12)';
+      ctx.lineWidth = 1;
+      for (const r of this._rain) {
+        ctx.beginPath();
+        ctx.moveTo(r.x - camOX * 0.2, r.y);
+        ctx.lineTo(r.x - camOX * 0.2, r.y + r.len);
+        ctx.stroke();
+      }
+    } else if (this._sceneParticles === 'sparks') {
+      for (let i = 0; i < 6; i++) {
+        const sx = ((this._sceneFrame * 7 + i * 131) % CONFIG.WIDTH);
+        const sy = ((this._sceneFrame * 3 + i * 97) % CONFIG.HEIGHT);
+        const sparkAlpha = 0.4 + Math.sin(this._sceneFrame * 0.2 + i) * 0.3;
+        ctx.fillStyle = `rgba(255,170,0,${sparkAlpha})`;
+        ctx.fillRect(sx, sy, 2, 2);
+      }
+    } else if (this._sceneParticles === 'energy') {
+      for (let i = 0; i < 8; i++) {
+        const ex = CONFIG.WIDTH / 2 + Math.sin(this._sceneFrame * 0.05 + i * 0.8) * 200;
+        const ey = CONFIG.HEIGHT / 2 + Math.cos(this._sceneFrame * 0.04 + i * 0.6) * 100;
+        const eA = 0.2 + Math.sin(this._sceneFrame * 0.15 + i) * 0.15;
+        ctx.fillStyle = `rgba(0,240,255,${eA})`;
+        ctx.fillRect(ex, ey, 3, 3);
+      }
+    }
+
+    // ── Actors ──
+    for (const actor of this._sceneActors) {
+      const ax = (actor.x || 0) + ((actor.toX || actor.x || 0) - (actor.x || 0)) * sm - camOX;
+      const ay = (actor.y || 0) + ((actor.toY || actor.y || 0) - (actor.y || 0)) * sm - camOY;
+      const facing = (actor.toX != null && actor.toX > actor.x) ? 1 : (actor.toX != null && actor.toX < actor.x) ? -1 : (actor.facing || 1);
+      const actorState = actor.action === 'walk' ? 'RUN' : actor.action === 'attack' ? 'ATTACK_LIGHT' : 'IDLE';
+
+      if (actor.type === 'player') {
+        SpriteRenderer.drawPlayer(ctx, ax, ay, facing, actorState, this._sceneFrame, false);
+      } else if (actor.type === 'sentinel') {
+        SpriteRenderer.drawSentinelDrone(ctx, ax, ay, facing, actorState === 'RUN' ? 'CHASE' : 'PATROL', this._sceneFrame, false, 0);
+      } else if (actor.type === 'dekker') {
+        // Draw Dekker NPC as a styled player-like figure
+        this._drawDekkerActor(ctx, ax, ay, facing, actorState, this._sceneFrame);
+      } else if (actor.type === 'axiom_text') {
+        // AXIOM spoken text overlay
+        const textAlpha = 0.7 + Math.sin(this._sceneFrame * 0.1) * 0.3;
+        ctx.globalAlpha = textAlpha;
+        BitmapFont.drawCentered(ctx, actor.text || 'AXIOM', CONFIG.WIDTH / 2, ay, {
+          color: CONFIG.COLORS.MAGENTA, size: 22, glow: true, glowBlur: 16,
+        });
+        ctx.globalAlpha = 1;
+      }
+    }
+
+    // ── Text overlay ──
+    if (step.text) {
+      const textAlpha = progress < 0.1 ? progress / 0.1 : progress > 0.9 ? (1 - progress) / 0.1 : 1;
+      ctx.globalAlpha = Math.max(0, textAlpha);
+      BitmapFont.drawCentered(ctx, step.text, CONFIG.WIDTH / 2, CONFIG.HEIGHT - 80, {
+        color: CONFIG.COLORS.WHITE, size: 14,
+      });
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  /**
+   * Draw simple parallax background for animated scenes.
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {string} theme 'undergrid', 'midwire', 'spire'
+   * @param {number} pan 0-1 progress for parallax offset
+   */
+  _drawSceneParallax(ctx, theme, pan) {
+    const offset = pan * 100;
+
+    if (theme === 'undergrid') {
+      ctx.fillStyle = '#06060c';
+      const bldgs = [
+        { x: 40, w: 70, h: 160 }, { x: 140, w: 50, h: 220 },
+        { x: 220, w: 80, h: 140 }, { x: 340, w: 40, h: 260 },
+        { x: 420, w: 70, h: 120 }, { x: 520, w: 60, h: 190 },
+        { x: 620, w: 50, h: 240 }, { x: 720, w: 80, h: 150 },
+        { x: 840, w: 60, h: 200 }, { x: 920, w: 30, h: 170 },
+      ];
+      for (const b of bldgs) {
+        ctx.fillRect(b.x - offset * 0.3, CONFIG.HEIGHT - b.h, b.w, b.h);
+      }
+      // Neon accent
+      ctx.fillStyle = 'rgba(0,240,255,0.08)';
+      ctx.fillRect(150 - offset * 0.2, CONFIG.HEIGHT - 200, 40, 2);
+    } else if (theme === 'spire') {
+      // Spire — tall building, energy beams
+      ctx.fillStyle = '#08081a';
+      ctx.fillRect(CONFIG.WIDTH / 2 - 60 - offset * 0.1, 0, 120, CONFIG.HEIGHT);
+      // Energy lines
+      ctx.fillStyle = 'rgba(0,240,255,0.06)';
+      for (let ly = 20; ly < CONFIG.HEIGHT; ly += 30) {
+        ctx.fillRect(CONFIG.WIDTH / 2 - 50 - offset * 0.1, ly, 100, 1);
+      }
+      // Red energy crackling
+      const crackY = (this._sceneFrame * 3) % CONFIG.HEIGHT;
+      ctx.fillStyle = 'rgba(255,51,51,0.15)';
+      ctx.fillRect(CONFIG.WIDTH / 2 - 40, crackY, 80, 3);
+    } else if (theme === 'midwire') {
+      ctx.fillStyle = '#0a0816';
+      const skyline = [
+        { x: 0, w: 80, h: 240 }, { x: 100, w: 50, h: 320 },
+        { x: 320, w: 60, h: 360 }, { x: 560, w: 40, h: 280 },
+        { x: 800, w: 70, h: 310 }, { x: 920, w: 80, h: 170 },
+      ];
+      for (const b of skyline) {
+        ctx.fillRect(b.x - offset * 0.2, CONFIG.HEIGHT - b.h, b.w, b.h);
+      }
+      // Neon signs
+      ctx.fillStyle = 'rgba(255,45,123,0.12)';
+      ctx.fillRect(110 - offset * 0.15, CONFIG.HEIGHT - 280, 30, 4);
+      ctx.fillStyle = 'rgba(0,240,255,0.12)';
+      ctx.fillRect(430 - offset * 0.15, CONFIG.HEIGHT - 170, 50, 4);
+    }
+  }
+
+  /**
+   * Draw Dekker NPC as cutscene actor (simple procedural body).
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {number} x
+   * @param {number} y
+   * @param {number} facing
+   * @param {string} state
+   * @param {number} frame
+   */
+  _drawDekkerActor(ctx, x, y, facing, state, frame) {
+    ctx.save();
+    ctx.translate(x + 16, y);
+    ctx.scale(facing, 1);
+    ctx.translate(-16, 0);
+
+    // Body — brown jacket
+    ctx.fillStyle = '#2a2018';
+    ctx.fillRect(6, 12, 20, 28);
+    // Head
+    ctx.fillStyle = '#6e5040';
+    ctx.fillRect(8, 0, 16, 14);
+    // Cyber eye (red)
+    ctx.fillStyle = CONFIG.COLORS.RED;
+    ctx.fillRect(18, 4, 4, 4);
+    const glowA = 0.3 + Math.sin(frame * 0.1) * 0.15;
+    ctx.fillStyle = `rgba(255,51,51,${glowA})`;
+    ctx.fillRect(16, 2, 8, 8);
+    // Legs
+    ctx.fillStyle = '#2a2018';
+    const legOff = state === 'RUN' ? Math.sin(frame * 0.4) * 4 : 0;
+    ctx.fillRect(8, 40, 6, 8 + legOff);
+    ctx.fillRect(18, 40, 6, 8 - legOff);
+
+    ctx.restore();
   }
 
   // ─── Text wrapping ────────────────────────────────

@@ -111,9 +111,9 @@ Use **Coder** when:
 2. **Researcher** (conditional — see Researcher trigger policy): call for library evaluation, unfamiliar modules, incidents, or cross-cutting changes. Skip for well-scoped, familiar tasks.
 3. **Planner**: ask for a plan and risk/edge-case identification (pass Researcher findings if available).
 4. **Designer** (conditional — see Designer trigger policy): call for new views/templates/layouts, navigation changes, or new UI components. Skip only for micro-UI fixes or pure backend. When in doubt, call Designer.
-5. **Coder**: request implementation according to the plan/spec and repo conventions.
+5. **Coder**: request implementation according to the plan/spec, design (if available) and repo conventions.
 6. **Tester**: write and run verification tests for the implemented changes.
-7. **Reviewer**: run code review on all changes against the security/architecture + devil's advocate checklist.
+7. **Reviewer**: run code review on all changes against the security/architecture + devil's advocate checklist + against the plan and design decisions.
 8. **Decision gate**: based on Reviewer findings, either:
    - **CRITICAL / MAJOR findings** — delegate fixes to Coder (step 5), then re-test (Tester) and re-review (Reviewer). If the fix requires architectural changes or new research, proceed to step 2 instead.
    - **Lower than MAJOR findings** — use a tool-based question mechanism (e.g., `ask_questions`) to present each finding to the user and ask whether it should be fixed. Do NOT output the question as plain text — this ends your turn and breaks the workflow. After collecting all responses via the tool, delegate the accepted fixes to Coder (step 5), then re-test (Tester) and re-review (Reviewer). Do not assume work is completed until the user confirms. Do not skip this user interaction under any circumstances.

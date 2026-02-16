@@ -31,6 +31,12 @@ export class LaserTrap extends Trap {
     this.offTime = offTime;
     this._timer = 0;
     this._isOn = true;
+    /** @type {number} Flicker frames remaining on toggle (0 = no flicker) */
+    this._flickerTimer = 0;
+    /** @type {number} Flicker alpha modulation (0-1) */
+    this._flickerAlpha = 1.0;
+    /** @type {number} Beam width pulse phase */
+    this._beamPulse = 0;
   }
 
   /**
@@ -39,10 +45,19 @@ export class LaserTrap extends Trap {
   update() {
     this.frame++;
     this._timer++;
+    this._beamPulse = Math.sin(this.frame * 0.15) * 0.3;
     const period = this._isOn ? this.onTime : this.offTime;
     if (this._timer >= period) {
       this._isOn = !this._isOn;
       this._timer = 0;
+      this._flickerTimer = 9; // 3-frame rapid flicker cycle (3 on/off pairs)
+    }
+    // Flicker animation on toggle
+    if (this._flickerTimer > 0) {
+      this._flickerTimer--;
+      this._flickerAlpha = (this._flickerTimer % 3 < 2) ? 1.0 : 0.2;
+    } else {
+      this._flickerAlpha = 1.0;
     }
   }
 
@@ -60,6 +75,19 @@ export class LaserTrap extends Trap {
   }
 
   /**
+   * Check if laser damages a generic entity (enemy).
+   * @param {{x:number,y:number,width:number,height:number}} entity
+   * @returns {boolean}
+   */
+  damagesEntity(entity) {
+    if (!this._isOn) return false;
+    return Collision.aabb(
+      this.x, this.y, this.width, this.height,
+      entity.x, entity.y, entity.width, entity.height
+    );
+  }
+
+  /**
    * Render laser.
    * @param {CanvasRenderingContext2D} ctx
    * @param {number} camX
@@ -70,7 +98,8 @@ export class LaserTrap extends Trap {
       ctx,
       this.x1 - camX, this.y1 - camY,
       this.x2 - camX, this.y2 - camY,
-      this._isOn, this.frame
+      this._isOn, this.frame,
+      this._flickerAlpha, this._beamPulse
     );
   }
 }

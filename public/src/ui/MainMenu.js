@@ -8,7 +8,7 @@ import { BitmapFont } from '../rendering/BitmapFont.js';
 export class MainMenu {
   constructor() {
     /** @type {string[]} Menu items */
-    this.items = ['NEW GAME', 'CONTINUE', 'SPEEDRUN', 'ACHIEVEMENTS', 'LEADERBOARD', 'SETTINGS'];
+    this.items = ['NEW GAME', 'CONTINUE', 'SPEEDRUN', 'TRAINING', 'ACHIEVEMENTS', 'LEADERBOARD', 'SETTINGS'];
     /** @type {number} Selected index */
     this.selected = 0;
     /** @type {number} Frame counter */

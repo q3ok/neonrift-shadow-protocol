@@ -27,6 +27,9 @@ export class SentinelDrone extends Enemy {
     this._attackDuration = 0;
     this.damage = 1;
     this.scoreValue = 150;
+    /** @type {number} Telegraph wind-up before attack */
+    this._telegraphTimer = 0;
+    this._telegraphMax = 15;
   }
 
   /**
@@ -81,12 +84,20 @@ export class SentinelDrone extends Enemy {
       case 'CHASE':
         this.facing = dx > 0 ? 1 : -1;
         this.vx = this.facing * this.chaseSpeed;
-        // Attack if close
-        if (dist < this.attackRange && this._attackCooldown <= 0) {
-          this.state = 'ATTACK';
-          this._attackDuration = 15;
-          this._attackCooldown = 40;
+        // Attack if close — start telegraph wind-up first
+        if (dist < this.attackRange && this._attackCooldown <= 0 && this._telegraphTimer <= 0) {
+          this._telegraphTimer = this._telegraphMax;
           this.vx = 0;
+        }
+        // Telegraph countdown → transition to attack
+        if (this._telegraphTimer > 0) {
+          this._telegraphTimer--;
+          this.vx = 0;
+          if (this._telegraphTimer <= 0) {
+            this.state = 'ATTACK';
+            this._attackDuration = 15;
+            this._attackCooldown = 40;
+          }
         }
         // Lose interest if far
         if (dist > this.detectionRange * 2) {
@@ -144,14 +155,20 @@ export class SentinelDrone extends Enemy {
    */
   render(ctx, camX, camY) {
     if (!this.active) return;
+    const screenX = Math.round(this.x - camX);
+    const screenY = Math.round(this.y - camY);
+    if (this._isCorpse) {
+      ctx.globalAlpha = this._deathAlpha;
+    }
     SpriteRenderer.drawSentinelDrone(
-      ctx,
-      Math.round(this.x - camX),
-      Math.round(this.y - camY),
-      this.facing,
-      this.state,
-      this.frame,
-      this.state === 'HURT'
+      ctx, screenX, screenY,
+      this.facing, this.state, this.frame,
+      this.state === 'HURT', this._telegraphTimer
     );
+    if (this._isCorpse) {
+      ctx.globalAlpha = 1;
+    } else {
+      this.renderHealthBar(ctx, screenX, screenY);
+    }
   }
 }

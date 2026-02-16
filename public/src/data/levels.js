@@ -65,12 +65,20 @@ const level1 = {
   healthPacks: [
     { x: 960, y: 400 },
   ],
+  lifeShards: [
+    { id: 'ls_1_1', x: 1440, y: 128 },
+  ],
   tutorials: [
-    { text: '\u2190 \u2192 TO MOVE', x: 160, y: 400, triggerAction: 'move' },
+    { text: 'ESC TO PAUSE', x: 128, y: 400, triggerAction: 'pause' },
+    { text: '\u2190 \u2192 TO MOVE', x: 224, y: 400, triggerAction: 'move' },
     { text: 'SPACE TO JUMP', x: 352, y: 400, triggerAction: 'jump' },
-    { text: '\u2191 AT LEDGE TO GRAB', x: 1320, y: 260, triggerAction: 'ledge' },
     { text: 'Z TO ATTACK', x: 680, y: 400, triggerAction: 'attack' },
+    { text: 'X FOR HEAVY ATTACK\n(30 STAMINA)', x: 800, y: 400, triggerAction: 'attack_heavy' },
+    { text: 'HOLD C TO BLOCK\nTIME IT TO PARRY', x: 900, y: 400, triggerAction: 'block' },
     { text: 'C TO DODGE', x: 1000, y: 400, triggerAction: 'dodge' },
+    { text: 'WATCH YOUR STAMINA\nATTACKS & DODGES\nUSE STAMINA', x: 1100, y: 400, triggerAction: 'stamina' },
+    { text: '\u2191 AT LEDGE TO GRAB', x: 1320, y: 260, triggerAction: 'ledge' },
+    { text: 'PRESS \u2191 ON LADDERS\nTO CLIMB', x: 704, y: 250, triggerAction: 'climb' },
   ],
   tiles: [
     [2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2],
@@ -161,7 +169,12 @@ const level2 = (() => {
     healthPacks: [
       { x: 1696, y: 440 },
     ],
-    tutorials: [],
+    lifeShards: [
+      { id: 'ls_2_1', x: 1824, y: 112 },
+    ],
+    tutorials: [
+      { text: 'TOUCH CHECKPOINTS\nTO SAVE PROGRESS', x: 688, y: 380, triggerAction: 'checkpoint' },
+    ],
     tiles: t,
   };
 })();
@@ -253,7 +266,12 @@ const level3 = (() => {
     healthPacks: [
       { x: 1120, y: 400 },
     ],
-    tutorials: [],
+    lifeShards: [
+      { id: 'ls_3_1', x: 2112, y: 128 },
+    ],
+    tutorials: [
+      { text: 'AVOID HAZARDS!\nSPIKES AND LASERS\nARE LETHAL', x: 750, y: 520, triggerAction: 'hazard' },
+    ],
     tiles: t,
   };
 })();
@@ -386,7 +404,13 @@ const level5 = (() => {
       { x: 1056, y: 320 },
       { x: 1760, y: 320 },
     ],
-    tutorials: [],
+    lifeShards: [
+      { id: 'ls_5_1', x: 1728, y: 112 },
+    ],
+    tutorials: [
+      { text: 'COLLECT DATA SHARDS\nFOR SCORE', x: 480, y: 176, triggerAction: 'pickup' },
+      { text: 'COLLECT \u2665 LIFE SHARDS\nFOR MORE MAX HP', x: 1700, y: 112, triggerAction: 'life_shard' },
+    ],
     tiles: t,
   };
 })();
@@ -473,6 +497,9 @@ const level6 = (() => {
     ],
     healthPacks: [
       { x: 1200, y: 280 },
+    ],
+    lifeShards: [
+      { id: 'ls_6_1', x: 2400, y: 128 },
     ],
     tutorials: [],
     tiles: t,
@@ -576,6 +603,9 @@ const level7 = (() => {
     healthPacks: [
       { x: 800, y: 400 },
       { x: 1500, y: 240 },
+    ],
+    lifeShards: [
+      { id: 'ls_7_1', x: 1344, y: 288 },
     ],
     tutorials: [],
     tiles: t,
@@ -794,6 +824,9 @@ const level9 = (() => {
       { x: 960, y: 320 },
       { x: 1800, y: 320 },
     ],
+    lifeShards: [
+      { id: 'ls_9_1', x: 1856, y: 160 },
+    ],
     tutorials: [],
     tiles: t,
   };
@@ -887,6 +920,9 @@ const level10 = (() => {
     ],
     healthPacks: [
       { x: 1280, y: 320 },
+    ],
+    lifeShards: [
+      { id: 'ls_10_1', x: 2368, y: 128 },
     ],
     tutorials: [],
     tiles: t,
@@ -1005,6 +1041,9 @@ const level11 = (() => {
       { x: 1400, y: 240 },
       { x: 2300, y: 240 },
     ],
+    lifeShards: [
+      { id: 'ls_11_1', x: 2720, y: 192 },
+    ],
     tutorials: [],
     tiles: t,
   };
@@ -1096,3 +1135,56 @@ export const LEVELS = [
   level11,
   level12,
 ];
+
+// ──────────────────────────────────────────────────
+// TRAINING LEVEL — Practice arena for learning controls
+// 30 tiles × 12 tiles (960×384 px)
+// ──────────────────────────────────────────────────
+export const TRAINING_LEVEL = {
+  name: 'TRAINING ARENA',
+  act: 0,
+  isBossLevel: false,
+  bgTheme: 'undergrid',
+  width: 30,
+  height: 12,
+  playerSpawn: { x: 64, y: 256 },
+  enemies: [
+    { type: 'sentinel', x: 480, y: 256, patrolLeft: 416, patrolRight: 576 },
+  ],
+  traps: [
+    { type: 'spike', x: 672, y: 320, onTime: 50, offTime: 60 },
+  ],
+  shards: [
+    { id: 9000, x: 320, y: 256 },
+  ],
+  healthPacks: [
+    { x: 832, y: 256 },
+  ],
+  lifeShards: [
+    { id: 'ls_train_1', x: 384, y: 160 },
+  ],
+  tutorials: [
+    { text: '\u2190 \u2192 / WASD TO MOVE', x: 128, y: 240, triggerAction: 'move' },
+    { text: 'SPACE TO JUMP', x: 256, y: 240, triggerAction: 'jump' },
+    { text: 'Z LIGHT ATTACK\nX HEAVY ATTACK', x: 448, y: 240, triggerAction: 'attack' },
+    { text: 'C TO DODGE (+ DIR)\nHOLD C TO BLOCK', x: 560, y: 240, triggerAction: 'dodge' },
+    { text: 'TIME YOUR BLOCK\nFOR A PARRY', x: 560, y: 200, triggerAction: 'block' },
+    { text: '\u2191 AT LEDGE TO GRAB', x: 768, y: 140, triggerAction: 'ledge' },
+    { text: '\u2191 ON LADDER TO CLIMB', x: 224, y: 170, triggerAction: 'climb' },
+    { text: 'ESC TO PAUSE', x: 96, y: 200, triggerAction: 'pause' },
+  ],
+  tiles: [
+    [2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2],
+    [2,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2],
+    [2,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2],
+    [2,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2],
+    [2,0,0,0,0,0,0,0,0,0,0,3,3,3,0,0,0,0,0,0,0,0,0,6,0,0,0,0,0,2],
+    [2,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,0,0,0,0,0,2],
+    [2,0,0,0,0,0,3,3,0,0,0,0,0,0,0,0,0,3,3,3,0,0,0,2,0,0,3,3,0,2],
+    [2,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,0,0,0,0,0,2],
+    [2,0,0,5,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,0,0,0,0,0,2],
+    [2,0,0,5,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2],
+    [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+    [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+  ],
+};

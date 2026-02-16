@@ -11,6 +11,14 @@ export class LevelCompleteScreen {
     this.selected = 0;
     this.frame = 0;
     this._stats = { score: 0, shards: 0, totalShards: 0, time: 0, rating: 'C' };
+    /** @type {boolean} Whether speedrun mode is active (shows EXPORT REPLAY) */
+    this._speedrunMode = false;
+    /** @type {string|null} Export feedback message */
+    this._exportFeedback = null;
+    /** @type {string} Export feedback color */
+    this._exportFeedbackColor = '#33ff66';
+    /** @type {number} Export feedback timer */
+    this._exportFeedbackTimer = 0;
   }
 
   /**
@@ -30,6 +38,41 @@ export class LevelCompleteScreen {
     else this._stats.rating = 'C';
     this.selected = 0;
     this.frame = 0;
+    this._rebuildItems();
+  }
+
+  /**
+   * Set speedrun mode (controls EXPORT REPLAY item visibility).
+   * @param {boolean} active
+   */
+  setSpeedrunMode(active) {
+    this._speedrunMode = active;
+    this._rebuildItems();
+  }
+
+  /**
+   * Set export feedback message.
+   * @param {string} message
+   * @param {string} color
+   */
+  setExportFeedback(message, color) {
+    this._exportFeedback = message;
+    this._exportFeedbackColor = color;
+    this._exportFeedbackTimer = 120;
+  }
+
+  /**
+   * Rebuild menu items based on mode.
+   */
+  _rebuildItems() {
+    if (this._speedrunMode) {
+      this.items = ['NEXT LEVEL', 'EXPORT REPLAY', 'REPLAY', 'QUIT TO MENU'];
+    } else {
+      this.items = ['NEXT LEVEL', 'REPLAY', 'QUIT TO MENU'];
+    }
+    if (this.selected >= this.items.length) {
+      this.selected = 0;
+    }
   }
 
   /**
@@ -40,6 +83,14 @@ export class LevelCompleteScreen {
    */
   update(input, audio) {
     this.frame++;
+
+    // Feedback timer
+    if (this._exportFeedbackTimer > 0) {
+      this._exportFeedbackTimer--;
+      if (this._exportFeedbackTimer <= 0) {
+        this._exportFeedback = null;
+      }
+    }
 
     if (input.isKeyPressed('arrowup') || input.isKeyPressed('w')) {
       this.selected = (this.selected - 1 + this.items.length) % this.items.length;
@@ -106,6 +157,16 @@ export class LevelCompleteScreen {
         color: isSelected ? CONFIG.COLORS.CYAN : '#666688',
         size: 20, glow: isSelected, glowBlur: 8,
       });
+    }
+
+    // Export feedback message
+    if (this._exportFeedback && this._exportFeedbackTimer > 0) {
+      const alpha = Math.min(1, this._exportFeedbackTimer / 30);
+      ctx.globalAlpha = alpha;
+      BitmapFont.drawCentered(ctx, this._exportFeedback, cx, menuY + this.items.length * 40 + 20, {
+        color: this._exportFeedbackColor, size: 16, glow: true, glowBlur: 8,
+      });
+      ctx.globalAlpha = 1;
     }
   }
 }

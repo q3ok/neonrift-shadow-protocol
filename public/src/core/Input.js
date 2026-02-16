@@ -191,6 +191,32 @@ export class Input {
   }
 
   /**
+   * Check if ghost toggle key (G) was pressed this frame.
+   * @returns {boolean}
+   */
+  get ghostToggle() {
+    return this.isKeyPressed('g');
+  }
+
+  /**
+   * Convert current input state to an 8-bit bitmask for replay recording.
+   * Bit layout: 0=left, 1=right, 2=up, 3=down, 4=jump, 5=attackLight, 6=attackHeavy, 7=dodge
+   * @returns {number} 0–255
+   */
+  toBitmask() {
+    let mask = 0;
+    if (this.left) mask |= 1;
+    if (this.right) mask |= 2;
+    if (this.up) mask |= 4;
+    if (this.down) mask |= 8;
+    if (this.jumpHeld) mask |= 16;
+    if (this.attackLight) mask |= 32;
+    if (this.attackHeavy) mask |= 64;
+    if (this.dodge) mask |= 128;
+    return mask;
+  }
+
+  /**
    * Destroy and remove event listeners.
    */
   destroy() {

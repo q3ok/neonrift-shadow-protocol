@@ -21,6 +21,14 @@ export class InitialsInput {
     this._score = 0;
     /** @type {number} Time to display */
     this._time = 0;
+
+    // ─── Extended metadata for leaderboard entry ─────
+    /** @type {string} Difficulty ID */
+    this._difficulty = 'OPERATIVE';
+    /** @type {boolean} Whether the run was completed */
+    this._completed = true;
+    /** @type {number|null} Level index reached (for DNF) */
+    this._levelReached = null;
   }
 
   /**
@@ -38,6 +46,18 @@ export class InitialsInput {
   }
 
   /**
+   * Set extended metadata for leaderboard entry.
+   * @param {string} difficulty Difficulty ID
+   * @param {boolean} completed Whether run was completed
+   * @param {number|null} levelReached 0-based level index (for DNF entries)
+   */
+  setMetadata(difficulty, completed, levelReached) {
+    this._difficulty = difficulty || 'OPERATIVE';
+    this._completed = completed;
+    this._levelReached = levelReached;
+  }
+
+  /**
    * Get the entered initials string.
    * @returns {string}
    */
@@ -49,10 +69,16 @@ export class InitialsInput {
    * Update input.
    * @param {import('../core/Input.js').Input} input
    * @param {import('../core/AudioManager.js').AudioManager} audio
-   * @returns {string|null} 'CONFIRM' when done, null otherwise
+   * @returns {string|null} 'CONFIRM' when done, 'CANCEL' on Escape, null otherwise
    */
   update(input, audio) {
     this._frame++;
+
+    // Cancel with Escape → return to previous screen
+    if (input.escape) {
+      audio.playMenuSelect();
+      return 'CANCEL';
+    }
 
     // Navigate cursor left/right
     if (input.isKeyPressed('arrowleft') || input.isKeyPressed('a')) {
@@ -97,10 +123,18 @@ export class InitialsInput {
 
     const cx = CONFIG.WIDTH / 2;
 
-    // Title
-    BitmapFont.drawCentered(ctx, 'NEW HIGH SCORE!', cx, 80, {
+    // Title — changes based on completion status
+    const titleText = this._completed ? 'NEW HIGH SCORE!' : 'RECORD YOUR RUN';
+    BitmapFont.drawCentered(ctx, titleText, cx, 80, {
       color: CONFIG.COLORS.AMBER, size: 32, glow: true, glowBlur: 20,
     });
+
+    // DNF badge if incomplete
+    if (!this._completed) {
+      BitmapFont.drawCentered(ctx, '[DNF]', cx, 114, {
+        color: CONFIG.COLORS.RED, size: 16, glow: true, glowBlur: 8,
+      });
+    }
 
     // Score display
     BitmapFont.drawCentered(ctx, `SCORE: ${this._score}`, cx, 130, {
@@ -163,6 +197,9 @@ export class InitialsInput {
 
     // Instructions
     BitmapFont.drawCentered(ctx, 'UP/DOWN: CHANGE  LEFT/RIGHT: MOVE  ENTER: CONFIRM', cx, 340, {
+      color: '#444466', size: 12,
+    });
+    BitmapFont.drawCentered(ctx, 'ESC: CANCEL', cx, 358, {
       color: '#444466', size: 12,
     });
 

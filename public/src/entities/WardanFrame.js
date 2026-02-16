@@ -28,12 +28,18 @@ export class WardanFrame extends Enemy {
     this._laserY = 0;
     this._laserActive = false;
     this._cooldownTimer = 90;
+    /** @type {number} Telegraph wind-up before major attacks */
+    this._telegraphTimer = 0;
+    this._telegraphMax = 20;
     /** @type {Array<{x:number,y:number,vx:number,vy:number}>} */
     this.pendingProjectiles = [];
     /** @type {Array<Object>} */
     this.pendingEnemies = [];
     this._spawned = false;
     this._deathSequenceMax = 90;
+    this.trapImmune = true;
+    this.displayName = 'WARDAN FRAME';
+    this._maxPhase = 3;
   }
 
   /** Current phase based on HP */
@@ -105,6 +111,7 @@ export class WardanFrame extends Enemy {
         if (currentPhase >= 3 && roll < 0.3) {
           this._action = 'SLAM';
           this._slamTimer = 45;
+          this._telegraphTimer = this._telegraphMax;
         } else if (currentPhase >= 2 && roll < 0.5) {
           this._action = 'LASER';
           this._laserY = player.y + player.height / 2;
@@ -115,14 +122,22 @@ export class WardanFrame extends Enemy {
           this._chargeDir = this.facing;
           this._chargeSpeed = 0;
           this._actionTimer = 90;
+          this._telegraphTimer = this._telegraphMax;
         } else {
           this._action = 'MELEE';
           this._actionTimer = 30;
+          this._telegraphTimer = this._telegraphMax;
         }
         break;
       }
 
       case 'MELEE':
+        // Decrement telegraph before attack begins
+        if (this._telegraphTimer > 0) {
+          this._telegraphTimer--;
+          this.vx = 0;
+          break;
+        }
         this._actionTimer--;
         this.vx = 0;
         if (this._actionTimer <= 0) {
@@ -132,6 +147,12 @@ export class WardanFrame extends Enemy {
         break;
 
       case 'CHARGE':
+        // Decrement telegraph before charge begins
+        if (this._telegraphTimer > 0) {
+          this._telegraphTimer--;
+          this.vx = 0;
+          break;
+        }
         this._actionTimer--;
         this._chargeSpeed = Math.min(this._chargeSpeed + 0.2, currentPhase >= 3 ? 8 : 6);
         this.vx = this._chargeDir * this._chargeSpeed;
@@ -156,6 +177,12 @@ export class WardanFrame extends Enemy {
         break;
 
       case 'SLAM':
+        // Decrement telegraph before slam begins
+        if (this._telegraphTimer > 0) {
+          this._telegraphTimer--;
+          this.vx = 0;
+          break;
+        }
         this._slamTimer--;
         this.vx = 0;
         if (this._slamTimer <= 0) {
@@ -243,19 +270,20 @@ export class WardanFrame extends Enemy {
    */
   render(ctx, camX, camY) {
     if (!this.active) return;
+    const screenX = Math.round(this.x - camX);
+    const screenY = Math.round(this.y - camY);
+    if (this._isCorpse) {
+      ctx.globalAlpha = this._deathAlpha;
+    }
     SpriteRenderer.drawWardanFrame(
-      ctx,
-      Math.round(this.x - camX),
-      Math.round(this.y - camY),
-      this.facing,
-      this.state,
-      this.frame,
-      this.phase,
-      this._action,
-      this._actionTimer,
-      this._laserActive,
-      this._laserY - camY,
-      this.state === 'HURT'
+      ctx, screenX, screenY,
+      this.facing, this.state, this.frame,
+      this.phase, this._action, this._actionTimer,
+      this._laserActive, this._laserY - camY,
+      this.state === 'HURT', this._telegraphTimer
     );
+    if (this._isCorpse) {
+      ctx.globalAlpha = 1;
+    }
   }
 }

@@ -7,17 +7,43 @@ import { BitmapFont } from '../rendering/BitmapFont.js';
 
 export class PauseMenu {
   constructor() {
-    /** @type {string[]} */
-    this.items = ['RESUME', 'SETTINGS', 'RESTART', 'QUIT TO MENU'];
+    /** @type {string[]} Default items */
+    this._defaultItems = ['RESUME', 'SAVE GAME', 'SETTINGS', 'RESTART', 'QUIT TO MENU'];
+    /** @type {string[]} Training mode items */
+    this._trainingItems = ['RESUME', 'QUIT TRAINING'];
+    /** @type {string[]} Active menu items */
+    this.items = this._defaultItems;
     /** @type {number} */
     this.selected = 0;
     this.frame = 0;
+    /** @type {boolean} Whether SAVE GAME is disabled (hardcore/speedrun) */
+    this._saveDisabled = false;
+    /** @type {boolean} Whether training mode is active */
+    this._trainingMode = false;
   }
 
   /**
    * Reset selection.
    */
   reset() {
+    this.selected = 0;
+  }
+
+  /**
+   * Set whether saving is disabled (for hardcore/speedrun modes).
+   * @param {boolean} disabled
+   */
+  setSaveDisabled(disabled) {
+    this._saveDisabled = disabled;
+  }
+
+  /**
+   * Set training mode (limits menu items to RESUME and QUIT TRAINING).
+   * @param {boolean} enabled
+   */
+  setTrainingMode(enabled) {
+    this._trainingMode = enabled;
+    this.items = enabled ? this._trainingItems : this._defaultItems;
     this.selected = 0;
   }
 
@@ -39,8 +65,13 @@ export class PauseMenu {
       audio.playMenuMove();
     }
     if (input.enter) {
+      const item = this.items[this.selected];
+      // Block disabled SAVE GAME
+      if (item === 'SAVE GAME' && this._saveDisabled) {
+        return null;
+      }
       audio.playMenuSelect();
-      return this.items[this.selected];
+      return item;
     }
     if (input.escape) {
       return 'RESUME';
@@ -64,20 +95,23 @@ export class PauseMenu {
       color: CONFIG.COLORS.CYAN, size: 32, glow: true, glowBlur: 16,
     });
 
-    const menuY = 220;
+    const menuY = 200;
     for (let i = 0; i < this.items.length; i++) {
       const iy = menuY + i * 40;
       const isSelected = i === this.selected;
+      const item = this.items[i];
+      const isDisabled = item === 'SAVE GAME' && this._saveDisabled;
 
       if (isSelected) {
-        ctx.fillStyle = 'rgba(0,240,255,0.06)';
+        ctx.fillStyle = isDisabled ? 'rgba(50,50,70,0.03)' : 'rgba(0,240,255,0.06)';
         ctx.fillRect(cx - 120, iy - 4, 240, 32);
       }
 
-      BitmapFont.drawCentered(ctx, this.items[i], cx, iy, {
-        color: isSelected ? CONFIG.COLORS.CYAN : '#666688',
+      const color = isDisabled ? '#333344' : (isSelected ? CONFIG.COLORS.CYAN : '#666688');
+      BitmapFont.drawCentered(ctx, item, cx, iy, {
+        color,
         size: 20,
-        glow: isSelected,
+        glow: isSelected && !isDisabled,
         glowBlur: 8,
       });
     }

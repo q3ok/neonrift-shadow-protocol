@@ -176,16 +176,22 @@ export class EnforcerMech extends Enemy {
    */
   render(ctx, camX, camY) {
     if (!this.active) return;
+    const screenX = Math.round(this.x - camX);
+    const screenY = Math.round(this.y - camY);
+    if (this._isCorpse) {
+      ctx.globalAlpha = this._deathAlpha;
+    }
     SpriteRenderer.drawEnforcerMech(
-      ctx,
-      Math.round(this.x - camX),
-      Math.round(this.y - camY),
-      this.facing,
-      this.state,
-      this.frame,
+      ctx, screenX, screenY,
+      this.facing, this.state, this.frame,
       this.state === 'HURT',
       this._armorHits >= this.armor,
       this._windupTimer
     );
+    if (this._isCorpse) {
+      ctx.globalAlpha = 1;
+    } else {
+      this.renderHealthBar(ctx, screenX, screenY);
+    }
   }
 }

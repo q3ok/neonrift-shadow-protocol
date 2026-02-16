@@ -85,6 +85,12 @@ export class Player {
     this.score = 0;
     this.shardsCollected = 0;
 
+    // Life shard tracking
+    /** @type {number} Total life shards collected (persistent across deaths) */
+    this.lifeShardsCollected = 0;
+    /** @type {number} Original max health before life shard upgrades */
+    this._maxHealthBase = CONFIG.PLAYER.MAX_HEALTH;
+
     // Death state
     this._deathTimer = 0;
 
@@ -93,6 +99,12 @@ export class Player {
 
     // Hurt timer for knockback
     this._hurtTimer = 0;
+
+    // Fall damage tracking
+    this._prevVy = 0;
+
+    /** @type {Object|null} Reference to Game instance (set by Game.js) for difficulty queries */
+    this._game = null;
   }
 
   /**
@@ -167,6 +179,20 @@ export class Player {
    */
   heal(amount) {
     this.health = Math.min(this.maxHealth, this.health + amount);
+  }
+
+  /**
+   * Collect a life shard. If threshold reached, increase max HP.
+   * @returns {boolean} true if max HP was increased
+   */
+  collectLifeShard() {
+    this.lifeShardsCollected++;
+    if (this.lifeShardsCollected % CONFIG.LIFE_SHARD.REQUIRED_FOR_UPGRADE === 0) {
+      this.maxHealth++;
+      this.health = this.maxHealth; // Heal to full on upgrade
+      return true;
+    }
+    return false;
   }
 
   /**
@@ -380,6 +406,7 @@ export class Player {
     }
 
     // Resolve collisions
+    this._prevVy = this.vy; // Track velocity before collision for fall damage
     this._collision = Collision.resolveWithTilemap(this, tileMap);
     this._onGround = this._collision.bottom;
 
@@ -387,6 +414,16 @@ export class Player {
     if (this._onGround && !this._wasOnGround && this.vy === 0) {
       particles.landingDust(this.x + this.width / 2, this.y + this.height);
       audio.playLand();
+
+      // Fall damage check (difficulty-gated)
+      if (this._game) {
+        const diffPreset = this._game.getDifficultyPreset();
+        if (diffPreset.fallDamageEnabled && this._prevVy > CONFIG.FALL_DAMAGE.VELOCITY_THRESHOLD) {
+          const dmgMult = this._game.getDifficultyMultiplier('playerDamageMult');
+          const fallDmg = Math.max(1, Math.round(CONFIG.FALL_DAMAGE.DAMAGE * dmgMult));
+          this.takeDamage(fallDmg, 0, audio, particles);
+        }
+      }
     }
 
     // Wall slide detection
@@ -442,13 +479,15 @@ export class Player {
     if (input.attackLight && this.stamina >= CONFIG.PLAYER.LIGHT_ATTACK_COST) {
       this.state = S.ATTACK_LIGHT;
       this._attackTimer = CONFIG.PLAYER.ATTACK_LIGHT_DURATION;
-      this.stamina -= CONFIG.PLAYER.LIGHT_ATTACK_COST;
+      const staminaMult = this._game ? this._game.getDifficultyMultiplier('staminaDrainMult') : 1.0;
+      this.stamina -= Math.round(CONFIG.PLAYER.LIGHT_ATTACK_COST * staminaMult);
       audio.playAttack();
     }
     if (input.attackHeavy && this.stamina >= CONFIG.PLAYER.HEAVY_ATTACK_COST) {
       this.state = S.ATTACK_HEAVY;
       this._attackTimer = CONFIG.PLAYER.ATTACK_HEAVY_DURATION;
-      this.stamina -= CONFIG.PLAYER.HEAVY_ATTACK_COST;
+      const staminaMult = this._game ? this._game.getDifficultyMultiplier('staminaDrainMult') : 1.0;
+      this.stamina -= Math.round(CONFIG.PLAYER.HEAVY_ATTACK_COST * staminaMult);
       audio.playAttack();
     }
 
@@ -461,7 +500,8 @@ export class Player {
         this.state = S.DODGE;
         this._dodgeTimer = CONFIG.PLAYER.DODGE_DURATION;
         this._dodgeDir = this.facing;
-        this.stamina -= CONFIG.PLAYER.DODGE_COST;
+        const staminaMult = this._game ? this._game.getDifficultyMultiplier('staminaDrainMult') : 1.0;
+        this.stamina -= Math.round(CONFIG.PLAYER.DODGE_COST * staminaMult);
         this._invincible = true;
         dodged = true;
       } else if (!isMoving) {

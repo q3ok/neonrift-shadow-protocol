@@ -156,6 +156,67 @@ export class ParticleSystem {
   }
 
   /**
+   * Spawn hazard sparks (trap → enemy damage visual).
+   * @param {number} x
+   * @param {number} y
+   */
+  hazardSparks(x, y) {
+    this.burst(x, y, CONFIG.COLORS.RED, 6, 4, 12, 2, 0.08);
+    this.burst(x, y, '#888899', 4, 3, 10, 1, 0.06);
+  }
+
+  /**
+   * Spawn telegraph glow — expanding ring of particles for attack telegraph.
+   * @param {number} x
+   * @param {number} y
+   * @param {string} color
+   */
+  telegraphGlow(x, y, color) {
+    for (let i = 0; i < 12; i++) {
+      const angle = (i / 12) * Math.PI * 2;
+      const r = 16;
+      this.spawn(
+        x + Math.cos(angle) * r, y + Math.sin(angle) * r,
+        Math.cos(angle) * 1.5, Math.sin(angle) * 1.5,
+        color, 15, 2, 0
+      );
+    }
+  }
+
+  /**
+   * Spawn friction sparks for wall slide.
+   * @param {number} x
+   * @param {number} y
+   * @param {number} dir -1 or 1
+   */
+  frictionSparks(x, y, dir) {
+    for (let i = 0; i < 4; i++) {
+      this.spawn(
+        x + (Math.random() - 0.5) * 6, y + Math.random() * 8,
+        dir * (0.5 + Math.random() * 1.5),
+        -(1.0 + Math.random() * 2.0),
+        '#ffaa44', 8 + Math.random() * 6, 1, 0.1
+      );
+    }
+  }
+
+  /**
+   * Spawn stomp/heavy landing dust.
+   * @param {number} x
+   * @param {number} y
+   * @param {number} width Spread width
+   */
+  stompDust(x, y, width) {
+    for (let i = 0; i < 10; i++) {
+      this.spawn(
+        x + (Math.random() - 0.5) * width, y,
+        (Math.random() - 0.5) * 4.0, -Math.random() * 2.5,
+        '#888899', 20 + Math.random() * 10, 3, 0.06
+      );
+    }
+  }
+
+  /**
    * Update all active particles.
    */
   update() {

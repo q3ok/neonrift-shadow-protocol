@@ -75,6 +75,8 @@ export const CONFIG = {
     ACHIEVEMENTS: 'ACHIEVEMENTS',
     LEADERBOARD: 'LEADERBOARD',
     INITIALS_INPUT: 'INITIALS_INPUT',
+    DIFFICULTY_SELECT: 'DIFFICULTY_SELECT',
+    SAVE_SLOTS: 'SAVE_SLOTS',
   },
 
   /** Tile types */
@@ -94,4 +96,78 @@ export const CONFIG = {
   /** Target FPS */
   FPS: 60,
   FRAME_TIME: 1000 / 60,
+
+  /** Difficulty presets */
+  DIFFICULTY: {
+    CIVILIAN: {
+      id: 'CIVILIAN',
+      label: 'CIVILIAN (EASY)',
+      description: 'Reduced damage, forgiving timings',
+      playerDamageMult: 0.5,
+      enemyHpMult: 0.75,
+      enemyDamageMult: 0.75,
+      staminaDrainMult: 0.75,
+      fallDamageEnabled: false,
+      hardcore: false,
+      permadeath: false,
+      scoreMult: 0.75,
+    },
+    OPERATIVE: {
+      id: 'OPERATIVE',
+      label: 'OPERATIVE (NORMAL)',
+      description: 'Standard experience, as intended',
+      playerDamageMult: 1.0,
+      enemyHpMult: 1.0,
+      enemyDamageMult: 1.0,
+      staminaDrainMult: 1.0,
+      fallDamageEnabled: true,
+      hardcore: false,
+      permadeath: false,
+      scoreMult: 1.0,
+    },
+    AGENT: {
+      id: 'AGENT',
+      label: 'AGENT (HARD)',
+      description: 'Enhanced enemies, fall damage active',
+      playerDamageMult: 1.0,
+      enemyHpMult: 1.5,
+      enemyDamageMult: 1.5,
+      staminaDrainMult: 1.25,
+      fallDamageEnabled: true,
+      hardcore: false,
+      permadeath: false,
+      scoreMult: 1.25,
+    },
+    SHADOW_PROTOCOL: {
+      id: 'SHADOW_PROTOCOL',
+      label: 'SHADOW PROTOCOL (HARDCORE)',
+      description: 'Permadeath. One life. Leaderboard glory.',
+      playerDamageMult: 1.0,
+      enemyHpMult: 1.5,
+      enemyDamageMult: 1.5,
+      staminaDrainMult: 1.25,
+      fallDamageEnabled: true,
+      hardcore: true,
+      permadeath: true,
+      scoreMult: 1.5,
+    },
+  },
+
+  /** Difficulty level IDs (ordered) */
+  DIFFICULTY_ORDER: ['CIVILIAN', 'OPERATIVE', 'AGENT', 'SHADOW_PROTOCOL'],
+
+  /** Default difficulty */
+  DEFAULT_DIFFICULTY: 'OPERATIVE',
+
+  /** Fall damage */
+  FALL_DAMAGE: {
+    VELOCITY_THRESHOLD: 14,
+    DAMAGE: 1,
+  },
+
+  /** Life Shard collectible */
+  LIFE_SHARD: {
+    REQUIRED_FOR_UPGRADE: 5,
+    SCORE_VALUE: 200,
+  },
 };

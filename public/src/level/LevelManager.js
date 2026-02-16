@@ -82,4 +82,50 @@ export class LevelManager {
   get totalShardsInGame() {
     return LEVELS.reduce((sum, level) => sum + (level.shards ? level.shards.length : 0), 0);
   }
+
+  /**
+   * Get the 1-based index of the current level within its act.
+   * E.g., level 5 (act 2, 2nd level) → returns 2.
+   * @returns {number}
+   */
+  getLevelInActIndex() {
+    if (!this.levelData) return 1;
+    const act = this.levelData.act || 1;
+    let countInAct = 0;
+    for (let i = 0; i <= this.currentLevelIndex && i < LEVELS.length; i++) {
+      if (LEVELS[i].act === act) countInAct++;
+    }
+    return countInAct;
+  }
+
+  /**
+   * Get the total number of levels in the current act.
+   * @returns {number}
+   */
+  getLevelsInCurrentAct() {
+    if (!this.levelData) return 4;
+    const act = this.levelData.act || 1;
+    return LEVELS.filter(l => l.act === act).length;
+  }
+
+  /**
+   * Get shards count for the current level.
+   * @returns {number}
+   */
+  get totalShardsInCurrentLevel() {
+    if (!this.levelData || !this.levelData.shards) return 0;
+    return this.levelData.shards.length;
+  }
+
+  /**
+   * Load a training level directly (bypasses index-based lookup).
+   * @param {Object} levelData Training level data object
+   * @returns {Object} The level data
+   */
+  loadTrainingLevel(levelData) {
+    this.currentLevelIndex = -1;
+    this.levelData = levelData;
+    this.tileMap = new TileMap(levelData);
+    return this.levelData;
+  }
 }

@@ -21,11 +21,34 @@ export class Trap {
   }
 
   /**
+   * AABB overlap check helper.
+   * @param {{x:number,y:number,width:number,height:number}} rect
+   * @returns {boolean}
+   */
+  _overlapsRect(rect) {
+    return (
+      this.x < rect.x + rect.width &&
+      this.x + this.width > rect.x &&
+      this.y < rect.y + rect.height &&
+      this.y + this.height > rect.y
+    );
+  }
+
+  /**
    * Check if trap damages the player.
    * @param {{x:number,y:number,width:number,height:number}} player
    * @returns {boolean}
    */
   damagesPlayer(player) {
+    return false; // Override in subclass
+  }
+
+  /**
+   * Check if trap damages an entity (enemy).
+   * @param {{x:number,y:number,width:number,height:number}} entity
+   * @returns {boolean}
+   */
+  damagesEntity(entity) {
     return false; // Override in subclass
   }
 

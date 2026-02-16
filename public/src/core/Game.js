@@ -7,8 +7,10 @@ import { Input } from './Input.js';
 import { Camera } from './Camera.js';
 import { AudioManager } from './AudioManager.js';
 import { Renderer } from '../rendering/Renderer.js';
+import { SpriteRenderer } from '../rendering/SpriteRenderer.js';
 import { ParticleSystem } from '../rendering/ParticleSystem.js';
 import { Effects } from '../rendering/Effects.js';
+import { BitmapFont } from '../rendering/BitmapFont.js';
 import { Player } from '../entities/Player.js';
 import { Projectile } from '../entities/Projectile.js';
 import { EntityFactory } from '../entities/EntityFactory.js';
@@ -26,9 +28,13 @@ import { InitialsInput } from '../ui/InitialsInput.js';
 import { SaveManager } from '../systems/SaveManager.js';
 import { ScoreManager } from '../systems/ScoreManager.js';
 import { AchievementManager } from '../systems/AchievementManager.js';
+import { ReplayManager } from '../systems/ReplayManager.js';
 import { Collision } from './Collision.js';
 import { CutsceneManager } from '../story/CutsceneManager.js';
 import { PRE_LEVEL_CUTSCENES, POST_LEVEL_CUTSCENES } from '../story/cutscenes.js';
+import { DifficultySelect } from '../ui/DifficultySelect.js';
+import { SaveSlotPanel } from '../ui/SaveSlotPanel.js';
+import { TRAINING_LEVEL } from '../data/levels.js';
 
 export class Game {
   /**
@@ -54,6 +60,9 @@ export class Game {
     this.saveManager = new SaveManager();
     this.scoreManager = new ScoreManager();
 
+    // Replay / ghost system
+    this.replayManager = new ReplayManager();
+
     // UI
     this.hud = new HUD();
     this.mainMenu = new MainMenu();
@@ -67,10 +76,22 @@ export class Game {
     this.initialsInput = new InitialsInput();
     this.cutsceneManager = new CutsceneManager();
     this.achievementManager = new AchievementManager();
+    this.difficultySelect = new DifficultySelect();
+    this.saveSlotPanel = new SaveSlotPanel();
 
     // Game state
     this.state = CONFIG.STATES.MENU;
     this._prevState = null; // for settings return
+    /** @type {string|null} State before entering INITIALS_INPUT (for cancel) */
+    this._prevStateBeforeInitials = null;
+
+    // ─── Difficulty ──────────────────────────────────
+    /** @type {string} Current difficulty ID */
+    this._difficulty = CONFIG.DEFAULT_DIFFICULTY;
+    /** @type {number} Active save slot index (-1 = no slot) */
+    this._activeSaveSlot = -1;
+    /** @type {'SAVE'|'LOAD'|null} Save slot panel mode context */
+    this._saveSlotContext = null;
 
     /** @type {Player|null} */
     this.player = null;
@@ -80,6 +101,8 @@ export class Game {
     this.traps = [];
     /** @type {import('../entities/DataShard.js').DataShard[]} */
     this.shards = [];
+    /** @type {import('../entities/LifeShard.js').LifeShard[]} */
+    this.lifeShards = [];
     /** @type {import('../entities/HealthPack.js').HealthPack[]} */
     this.healthPacks = [];
     /** @type {Projectile[]} */
@@ -97,8 +120,12 @@ export class Game {
     this._totalShards = 0;
     /** @type {Set<number>} Collected shard IDs (persisted) */
     this._collectedShardIds = new Set();
+    /** @type {Set<string>} Collected life shard IDs (persisted) */
+    this._collectedLifeShardIds = new Set();
     /** @type {boolean} Player took damage this level */
     this._tookDamage = false;
+    /** @type {number} Timer for "MAX HP INCREASED!" text display */
+    this._hpUpgradeTimer = 0;
 
     // ─── Speedrun state ──────────────────────────────
     /** @type {boolean} Speedrun mode active */
@@ -121,6 +148,32 @@ export class Game {
     this._totalDodges = 0;
     /** @type {number} Total play time accumulated across all levels */
     this._totalPlayTime = 0;
+
+    // ─── Cutscene replay prevention ──────────────────
+    /** @type {Set<string>} Cutscene IDs already played this session */
+    this._playedCutscenes = new Set();
+
+    // ─── Ghost/Replay state ──────────────────────────
+    /** @type {boolean} Ghost display enabled (toggled with G key) */
+    this._ghostEnabled = true;
+    /** @type {number} Ghost frame counter for delta time */
+    this._ghostFrameCount = 0;
+
+    // Load best ghost from localStorage on startup
+    const bestGhost = this.replayManager.loadBestGhost();
+    if (bestGhost) {
+      this.replayManager.setBestGhost(bestGhost);
+    }
+
+    // ─── Training mode ───────────────────────────────
+    /** @type {boolean} Training mode active */
+    this._trainingMode = false;
+    /** @type {number} Respawn countdown timer in training mode (frames) */
+    this._trainingRespawnTimer = 0;
+    /** @type {{type:string,x:number,y:number,patrolLeft:number,patrolRight:number}|null} Stored training enemy for respawn */
+    this._trainingEnemyData = null;
+    /** @type {number} Enemy respawn cooldown frames in training mode */
+    this._trainingEnemyRespawnTimer = 0;
 
     // Game loop
     this._lastTime = 0;
@@ -166,6 +219,12 @@ export class Game {
     this.audio.init();
     this._audioInitialized = true;
     this.settingsMenu = new SettingsMenu(this.audio, this.effects);
+    // Wire difficulty callbacks
+    this.settingsMenu.setDifficultyCallbacks(
+      () => this._difficulty,
+      (id) => { this._difficulty = id; },
+      false
+    );
   }
 
   /**
@@ -213,6 +272,12 @@ export class Game {
       case CONFIG.STATES.INITIALS_INPUT:
         this._updateInitialsInput();
         break;
+      case CONFIG.STATES.DIFFICULTY_SELECT:
+        this._updateDifficultySelect();
+        break;
+      case CONFIG.STATES.SAVE_SLOTS:
+        this._updateSaveSlots();
+        break;
     }
   }
 
@@ -225,26 +290,21 @@ export class Game {
     const action = this.mainMenu.update(this.input, this.audio);
     if (action === 'NEW GAME') {
       this._initAudio();
-      this._speedrunMode = false;
-      this.hud.speedrunMode = false;
-      this.scoreManager.reset();
-      this._collectedShardIds.clear();
-      this._totalKills = 0;
-      this._totalShardsCollected = 0;
-      this._totalDodges = 0;
-      this._totalPlayTime = 0;
-      this._startLevel(0);
+      this.difficultySelect.reset();
+      this.state = CONFIG.STATES.DIFFICULTY_SELECT;
     } else if (action === 'CONTINUE') {
       this._initAudio();
-      this._speedrunMode = false;
-      this.hud.speedrunMode = false;
-      this._loadGame();
+      this._saveSlotContext = 'LOAD';
+      this.saveSlotPanel.open('LOAD', this.saveManager.getSlots());
+      this.state = CONFIG.STATES.SAVE_SLOTS;
     } else if (action === 'SPEEDRUN') {
       this._initAudio();
       this._speedrunMode = true;
       this.hud.speedrunMode = true;
       this.scoreManager.reset();
       this._collectedShardIds.clear();
+      this._collectedLifeShardIds.clear();
+      this._playedCutscenes.clear();
       this._totalKills = 0;
       this._totalShardsCollected = 0;
       this._totalDodges = 0;
@@ -252,11 +312,19 @@ export class Game {
       this._speedrunStartTime = performance.now();
       this._speedrunElapsed = 0;
       this._speedrunSplits = {};
+      // Start replay recording
+      this.replayManager.startRun();
+      // Update ghost HUD state
+      this.hud.ghostAvailable = this.replayManager.hasGhost();
+      this.hud.ghostEnabled = this._ghostEnabled;
       this._startLevel(0);
     } else if (action === 'ACHIEVEMENTS') {
       this._initAudio();
       this.achievementsPanel.open(this.achievementManager);
       this.state = CONFIG.STATES.ACHIEVEMENTS;
+    } else if (action === 'TRAINING') {
+      this._initAudio();
+      this._startTrainingMode();
     } else if (action === 'LEADERBOARD') {
       this._initAudio();
       this.leaderboardPanel.open(this.scoreManager.highScore);
@@ -274,12 +342,19 @@ export class Game {
       if (!this._speedrunMode) {
         this.state = CONFIG.STATES.PAUSED;
         this.pauseMenu.reset();
+        // Disable save in hardcore, speedrun, and training modes
+        const diffPreset = this.getDifficultyPreset();
+        this.pauseMenu.setSaveDisabled(diffPreset.hardcore || this._speedrunMode || this._trainingMode);
+        this.pauseMenu.setTrainingMode(this._trainingMode);
         return;
       }
       // In speedrun mode, Escape quits to menu
       this.audio.stopBGM();
+      this.replayManager.endRecording(); // Stop any active recording
       this._speedrunMode = false;
       this.hud.speedrunMode = false;
+      this.hud.ghostAvailable = false;
+      this.hud.ghostDelta = null;
       this.state = CONFIG.STATES.MENU;
       this.mainMenu.selected = 0;
       return;
@@ -293,75 +368,160 @@ export class Game {
       const bestSplits = this.saveManager.getBestSplits();
       const lvl = this.levelManager.currentLevelIndex;
       this.hud.speedrunBestSplit = bestSplits ? (bestSplits[lvl] ?? null) : null;
+
+      // Ghost toggle (G key)
+      if (this.input.ghostToggle) {
+        this._ghostEnabled = !this._ghostEnabled;
+        this.replayManager._ghostEnabled = this._ghostEnabled;
+        this.hud.ghostEnabled = this._ghostEnabled;
+      }
+
+      // Ghost delta time calculation
+      if (this.replayManager.hasGhost()) {
+        const ghostTotal = this.replayManager.getGhostTotalTime(lvl - 1);
+        const ghostLevelDur = this.replayManager.getGhostLevelDuration(lvl);
+        if (ghostTotal != null && ghostLevelDur != null) {
+          // Compare current cumulative time vs ghost cumulative time at same level point
+          const currentSplit = this.hud.speedrunSplitTime;
+          // Use ratio of current split to ghost level duration as proxy for delta
+          const ghostCumul = ghostTotal + ghostLevelDur;
+          const currentCumul = this._speedrunElapsed;
+          // Simple approach: compare cumulative times for completed levels
+          const completedGhostTime = ghostTotal;
+          const completedRunTime = this._speedrunElapsed - currentSplit;
+          this.hud.ghostDelta = completedRunTime - (completedGhostTime || 0);
+        } else {
+          this.hud.ghostDelta = null;
+        }
+      }
     }
 
     // Update achievement manager (notification timers)
     this.achievementManager.update();
 
+    // Training mode: handle respawn timer
+    if (this._trainingMode && this._trainingRespawnTimer > 0) {
+      this._trainingRespawnTimer--;
+      if (this._trainingRespawnTimer <= 0) {
+        this._doStartTrainingLevel();
+      }
+      return;
+    }
+
+    // Training mode: handle enemy respawn
+    if (this._trainingMode && this._trainingEnemyRespawnTimer > 0) {
+      this._trainingEnemyRespawnTimer--;
+      if (this._trainingEnemyRespawnTimer <= 0 && this._trainingEnemyData) {
+        const enemy = EntityFactory.createEnemy(this._trainingEnemyData);
+        if (enemy) {
+          const enemyHpMult = this.getDifficultyMultiplier('enemyHpMult');
+          const scaledHP = Math.ceil(enemy.maxHealth * enemyHpMult);
+          enemy.maxHealth = scaledHP;
+          enemy.health = scaledHP;
+          enemy._damageMult = this.getDifficultyMultiplier('enemyDamageMult');
+          this.enemies.push(enemy);
+        }
+      }
+    }
+
     // Update player
     const result = this.player.update(this.input, this.levelManager.tileMap, this.audio, this.particles);
 
+    // Record frame for speedrun ghost
+    if (this._speedrunMode) {
+      this.replayManager.recordFrame(this.player);
+      this.replayManager.advanceGhost();
+    }
+
+    // Update replay feedback timer
+    this.replayManager.updateFeedback();
+
     // Track wall jumps and dodges for achievements (FIX #6a, #6b)
-    if (result.wallJumped) {
+    if (result.wallJumped && !this._trainingMode) {
       this.achievementManager.unlock('wall_jump');
     }
     if (result.dodged) {
       this._totalDodges++;
-      this.achievementManager.addProgress('dodge_master');
+      if (!this._trainingMode) {
+        this.achievementManager.addProgress('dodge_master');
+      }
     }
 
     // Player death
     if (result.died) {
       this._tookDamage = true;
+      if (this._trainingMode) {
+        // Training mode: instant respawn after 60-frame delay
+        this._trainingRespawnTimer = 60;
+        return;
+      }
       if (this._speedrunMode) {
         // Speedrun: auto-restart current level, timer continues
+        // Discard current level recording (will re-record)
+        this.replayManager.endRecording();
         this._doStartLevel(this.levelManager.currentLevelIndex);
         return;
       }
       this._playTime += (performance.now() - this._levelStartTime) / 1000;
+      this._totalPlayTime += this._playTime;
+      const deathScore = this.scoreManager.score;
+      const diffPresetAtDeath = this.getDifficultyPreset();
+      const finalDeathScore = Math.round(deathScore * diffPresetAtDeath.scoreMult);
       this.gameOverScreen.setStats(
-        this.player.score + this.scoreManager.score,
+        finalDeathScore,
         this.player.shardsCollected,
-        this._playTime
+        this._totalPlayTime
+      );
+      this.gameOverScreen.setHardcore(diffPresetAtDeath.hardcore);
+      this.gameOverScreen.setDifficulty(this._difficulty);
+      this.gameOverScreen.setRawScore(deathScore);
+      this.gameOverScreen.setLevelInfo(
+        this.levelManager.levelData ? this.levelManager.levelData.name : '',
+        this.levelManager.act,
+        this.levelManager.currentLevelIndex,
+        this.levelManager.totalLevels
       );
       this.state = CONFIG.STATES.GAME_OVER;
       this.audio.stopBGM();
       return;
     }
 
-    // Player attack vs enemies
+    // Player attack vs enemies — targeting priority system
     if (result.attackHitbox) {
-      for (const enemy of this.enemies) {
-        if (!enemy.active || enemy.state === 'DEAD') continue;
-        if (enemy.overlapsHitbox(result.attackHitbox)) {
-          const died = enemy.takeDamage(
-            result.attackHitbox.damage,
-            this.player.facing,
-            this.audio,
-            this.particles
-          );
-          if (died) {
-            this.player.score += enemy.scoreValue;
-            this.scoreManager.add(enemy.scoreValue);
-            this.camera.shake(3, 8);
-            this.effects.flash('#ffffff', 0.2);
-            // Track kills for achievements
+      const targets = this._getTargetPriority(this.player, this.enemies, result.attackHitbox);
+      const maxTargets = result.attackHitbox.damage >= CONFIG.PLAYER.ATTACK_HEAVY_DAMAGE ? 2 : 1;
+      const hitTargets = targets.slice(0, maxTargets);
+
+      for (const enemy of hitTargets) {
+        const died = enemy.takeDamage(
+          result.attackHitbox.damage,
+          this.player.facing,
+          this.audio,
+          this.particles
+        );
+        if (died) {
+          this.player.score += enemy.scoreValue;
+          this.scoreManager.add(enemy.scoreValue);
+          this.camera.shake(3, 8);
+          this.effects.flash('#ffffff', 0.2);
+          // Track kills for achievements (skip in training)
+          if (!this._trainingMode) {
             this._totalKills++;
             this._levelKillCount++;
             this.achievementManager.unlock('first_kill');
             this.achievementManager.addProgress('ten_kills');
             this.achievementManager.addProgress('fifty_kills');
-            // Check if this was a boss
-            if (this.levelManager.isBossLevel) {
-              this._bossDefeated = true;
-              this.camera.shake(8, 20);
-              this.effects.flash('#ffffff', 0.6);
-              this.achievementManager.unlock('boss_slayer');
-              this.achievementManager.addProgress('all_bosses');
-              // Secret: boss without damage
-              if (!this._tookDamage) {
-                this.achievementManager.unlock('secret_full_health');
-              }
+          }
+          // Check if this was a boss
+          if (this.levelManager.isBossLevel) {
+            this._bossDefeated = true;
+            this.camera.shake(8, 20);
+            this.effects.flash('#ffffff', 0.6);
+            this.achievementManager.unlock('boss_slayer');
+            this.achievementManager.addProgress('all_bosses');
+            // Secret: boss without damage
+            if (!this._tookDamage) {
+              this.achievementManager.unlock('secret_full_health');
             }
           }
         }
@@ -370,7 +530,7 @@ export class Game {
 
     // Update enemies
     for (const enemy of this.enemies) {
-      if (!enemy.active) continue;
+      if (!enemy.active || enemy._isCorpse) continue;
       enemy.update(this.levelManager.tileMap, this.player);
 
       // Collect pending projectiles from enemies
@@ -394,7 +554,12 @@ export class Game {
       let enemyAttackedThisFrame = false;
       if (enemy.isAttacking(this.player)) {
         enemyAttackedThisFrame = true;
-        const died = this.player.takeDamage(enemy.damage, enemy.facing, this.audio, this.particles);
+        // Apply difficulty multipliers to enemy damage
+        const rawDamage = enemy.damage;
+        const enemyDamageMult = enemy._damageMult || 1.0;
+        const playerDamageMult = this.getDifficultyMultiplier('playerDamageMult');
+        const scaledDamage = Math.max(1, Math.round(rawDamage * enemyDamageMult * playerDamageMult));
+        const died = this.player.takeDamage(scaledDamage, enemy.facing, this.audio, this.particles);
         if (died) {
           this._tookDamage = true;
           this.camera.shake(5, 12);
@@ -411,7 +576,8 @@ export class Game {
       if (!enemyAttackedThisFrame && enemy.state !== 'DEAD' && enemy.state !== 'HURT' && enemy.state !== 'ATTACK') {
         if (enemy.overlaps(this.player)) {
           const kbDir = this.player.x < enemy.x ? -1 : 1;
-          const died = this.player.takeDamage(1, kbDir, this.audio, this.particles);
+          const contactDamage = Math.max(1, Math.round(1 * this.getDifficultyMultiplier('playerDamageMult')));
+          const died = this.player.takeDamage(contactDamage, kbDir, this.audio, this.particles);
           if (died || this.player.state === 'HURT') {
             this._tookDamage = true;
           }
@@ -429,7 +595,8 @@ export class Game {
       }
       if (proj.hitsPlayer(this.player)) {
         const kbDir = this.player.x < proj.x ? -1 : 1;
-        const died = this.player.takeDamage(proj.damage, kbDir, this.audio, this.particles);
+        const projDamage = Math.max(1, Math.round(proj.damage * this.getDifficultyMultiplier('playerDamageMult')));
+        const died = this.player.takeDamage(projDamage, kbDir, this.audio, this.particles);
         if (died || this.player.state === 'HURT') {
           this._tookDamage = true;
         }
@@ -439,8 +606,20 @@ export class Game {
       }
     }
 
-    // Clean up dead enemies
+    // Process corpse enemies (fade timer, spike lock)
+    for (const enemy of this.enemies) {
+      if (!enemy._isCorpse) continue;
+      enemy.updateCorpse();
+    }
+
+    // Clean up dead enemies (only remove fully faded corpses)
+    const prevEnemyCount = this.enemies.filter(e => !e._isCorpse).length;
     this.enemies = this.enemies.filter(e => e.active);
+    const newEnemyCount = this.enemies.filter(e => !e._isCorpse).length;
+    // Training mode: schedule enemy respawn when an enemy dies
+    if (this._trainingMode && newEnemyCount < prevEnemyCount && this._trainingEnemyData) {
+      this._trainingEnemyRespawnTimer = 180; // 3 seconds
+    }
 
     // Update traps
     for (const trap of this.traps) {
@@ -449,6 +628,28 @@ export class Game {
         const died = this.player.takeDamage(trap.damage, -this.player.facing, this.audio, this.particles);
         if (died || this.player.state === 'HURT') {
           this._tookDamage = true;
+        }
+      }
+    }
+
+    // Trap → enemy collision
+    for (const trap of this.traps) {
+      for (const enemy of this.enemies) {
+        if (!enemy.active || enemy._isCorpse || enemy.state === 'DEAD' || enemy.trapImmune) continue;
+        if (trap.damagesEntity(enemy)) {
+          enemy.takeDamage(trap.damage, 0, this.audio, this.particles);
+          this.particles.burst(enemy.x + enemy.width / 2, enemy.y + enemy.height / 2, '#ff2d7b', 6);
+        }
+      }
+    }
+
+    // Corpse → spike trap lock check
+    for (const trap of this.traps) {
+      if (typeof trap.lockOpen !== 'function' || typeof trap.overlapsExtended !== 'function') continue;
+      for (const enemy of this.enemies) {
+        if (!enemy._isCorpse) continue;
+        if (trap.overlapsExtended(enemy)) {
+          trap.lockOpen();
         }
       }
     }
@@ -477,8 +678,38 @@ export class Game {
       }
     }
 
-    // Checkpoint detection (no saves in speedrun)
-    if (!this._speedrunMode && this.player.overlapsTile(this.levelManager.tileMap, CONFIG.TILES.CHECKPOINT)) {
+    // Life shard collection
+    for (const ls of this.lifeShards) {
+      ls.update();
+      if (ls.checkCollect(this.player)) {
+        this.player.score += ls.scoreValue;
+        this.scoreManager.add(ls.scoreValue);
+        this._collectedLifeShardIds.add(ls.id);
+        this.audio.playCollect();
+        this.particles.neonSparks(ls.x + 4, ls.y + 4, CONFIG.COLORS.MAGENTA);
+        this.effects.flash('#ffffff', 0.15);
+
+        const upgraded = this.player.collectLifeShard();
+        if (upgraded) {
+          this._hpUpgradeTimer = 120;
+          this.particles.burst(
+            this.player.x + this.player.width / 2,
+            this.player.y + this.player.height / 2,
+            CONFIG.COLORS.MAGENTA, 24, 3, 30, 2, 0.05
+          );
+          this.particles.burst(
+            this.player.x + this.player.width / 2,
+            this.player.y + this.player.height / 2,
+            '#ffffff', 12, 2, 25, 1, 0.04
+          );
+          this.effects.flash(CONFIG.COLORS.MAGENTA, 0.25);
+          this.camera.shake(3, 8);
+        }
+      }
+    }
+
+    // Checkpoint detection (no saves in speedrun/training)
+    if (!this._speedrunMode && !this._trainingMode && this.player.overlapsTile(this.levelManager.tileMap, CONFIG.TILES.CHECKPOINT)) {
       const ts = CONFIG.TILE_SIZE;
       const cpCol = Math.floor((this.player.x + this.player.width / 2) / ts);
       const cpRow = Math.floor((this.player.y + this.player.height / 2) / ts);
@@ -491,8 +722,8 @@ export class Game {
       }
     }
 
-    // Exit detection (boss levels require boss defeat first)
-    if (this.player.overlapsTile(this.levelManager.tileMap, CONFIG.TILES.EXIT)) {
+    // Exit detection (boss levels require boss defeat first; no exit in training)
+    if (!this._trainingMode && this.player.overlapsTile(this.levelManager.tileMap, CONFIG.TILES.EXIT)) {
       if (!this.levelManager.isBossLevel || this._bossDefeated) {
         this._completeLevel();
         return;
@@ -514,13 +745,17 @@ export class Game {
     this.hud.update();
 
     // Update tutorial
-    this.tutorial.update(this.input);
+    this.tutorial.update(this.input, this.player);
   }
 
   _updatePaused() {
     const action = this.pauseMenu.update(this.input, this.audio);
     if (action === 'RESUME') {
       this.state = CONFIG.STATES.PLAYING;
+    } else if (action === 'SAVE GAME') {
+      this._saveSlotContext = 'SAVE_PAUSE';
+      this.saveSlotPanel.open('SAVE', this.saveManager.getSlots(), this._difficulty);
+      this.state = CONFIG.STATES.SAVE_SLOTS;
     } else if (action === 'SETTINGS') {
       this._prevState = CONFIG.STATES.PAUSED;
       this.state = CONFIG.STATES.SETTINGS;
@@ -529,15 +764,69 @@ export class Game {
       this._startLevel(this.levelManager.currentLevelIndex);
     } else if (action === 'QUIT TO MENU') {
       this.audio.stopBGM();
+      this._trainingMode = false;
+      this.hud.trainingMode = false;
+      this.pauseMenu.setTrainingMode(false);
+      this.state = CONFIG.STATES.MENU;
+      this.mainMenu.selected = 0;
+    } else if (action === 'QUIT TRAINING') {
+      this.audio.stopBGM();
+      this._trainingMode = false;
+      this.hud.trainingMode = false;
+      this.pauseMenu.setTrainingMode(false);
       this.state = CONFIG.STATES.MENU;
       this.mainMenu.selected = 0;
     }
   }
 
   _updateGameOver() {
+    const diffPreset = this.getDifficultyPreset();
+
+    // Hardcore auto-flow: auto-transition to INITIALS_INPUT after countdown
+    if (diffPreset.hardcore) {
+      this.gameOverScreen.frame++;
+      // After 120 frames (2 seconds), or Enter pressed early → go to initials
+      if (this.gameOverScreen.frame >= 120 || this.input.enter) {
+        // Clear save slot on hardcore death
+        if (this._activeSaveSlot >= 0) {
+          this.saveManager.deleteSlot(this._activeSaveSlot);
+        }
+        const rawScore = this.scoreManager.score;
+        const finalScore = Math.round(rawScore * diffPreset.scoreMult);
+        const totalTime = this._totalPlayTime;
+        this._checkLeaderboardEntry(finalScore, totalTime, false);
+        return;
+      }
+      // Allow navigating END GAME / QUIT TO MENU even in hardcore
+      const hcAction = this.gameOverScreen.update(this.input, this.audio);
+      if (hcAction === 'END GAME') {
+        if (this._activeSaveSlot >= 0) {
+          this.saveManager.deleteSlot(this._activeSaveSlot);
+        }
+        const rawScore = this.scoreManager.score;
+        const finalScore = Math.round(rawScore * diffPreset.scoreMult);
+        const totalTime = this._totalPlayTime;
+        this._checkLeaderboardEntry(finalScore, totalTime, false);
+      } else if (hcAction === 'QUIT TO MENU') {
+        if (this._activeSaveSlot >= 0) {
+          this.saveManager.deleteSlot(this._activeSaveSlot);
+        }
+        this.state = CONFIG.STATES.MENU;
+        this.mainMenu.selected = 0;
+      }
+      return;
+    }
+
     const action = this.gameOverScreen.update(this.input, this.audio);
     if (action === 'RETRY') {
+      // Undo the totalPlayTime accumulation from death so retry doesn't double-count
+      this._totalPlayTime -= this._playTime;
       this._startLevel(this.levelManager.currentLevelIndex);
+    } else if (action === 'END GAME') {
+      const rawScore = this.scoreManager.score;
+      const finalScore = Math.round(rawScore * diffPreset.scoreMult);
+      const totalTime = this._totalPlayTime;
+      this._checkLeaderboardEntry(finalScore, totalTime, false);
     } else if (action === 'QUIT TO MENU') {
       this.state = CONFIG.STATES.MENU;
       this.mainMenu.selected = 0;
@@ -554,7 +843,8 @@ export class Game {
       const postCutscene = POST_LEVEL_CUTSCENES[currentIndex];
 
       if (next < this.levelManager.totalLevels) {
-        if (postCutscene && !this._speedrunMode) {
+        if (postCutscene && !this._speedrunMode && !this._playedCutscenes.has(postCutscene)) {
+          this._playedCutscenes.add(postCutscene);
           this._playCutscene(postCutscene, () => this._startLevel(next));
         } else {
           this._startLevel(next);
@@ -563,11 +853,21 @@ export class Game {
         // Game complete!
         this._onGameComplete(postCutscene);
       }
+    } else if (action === 'EXPORT REPLAY') {
+      // Export speedrun replay to clipboard
+      this.replayManager.exportToClipboard().then(() => {
+        this.levelCompleteScreen.setExportFeedback(
+          this.replayManager.feedbackMessage || 'EXPORTED',
+          this.replayManager.feedbackColor
+        );
+      });
     } else if (action === 'REPLAY') {
       this._startLevel(this.levelManager.currentLevelIndex);
     } else if (action === 'QUIT TO MENU') {
       this._speedrunMode = false;
       this.hud.speedrunMode = false;
+      this.hud.ghostAvailable = false;
+      this.hud.ghostDelta = null;
       this.state = CONFIG.STATES.MENU;
       this.mainMenu.selected = 0;
     }
@@ -575,6 +875,13 @@ export class Game {
 
   _updateSettings() {
     if (!this.settingsMenu) return;
+    // Update difficulty lock state
+    const diffPreset = this.getDifficultyPreset();
+    this.settingsMenu.setDifficultyCallbacks(
+      () => this._difficulty,
+      (id) => { this._difficulty = id; },
+      diffPreset.hardcore
+    );
     const action = this.settingsMenu.update(this.input);
     if (action === 'BACK') {
       this.state = this._prevState || CONFIG.STATES.MENU;
@@ -608,13 +915,149 @@ export class Game {
       const initials = this.initialsInput.getInitials();
       const score = this.initialsInput._score;
       const time = this.initialsInput._time;
-      this.leaderboardPanel.addEntry(initials, score, time);
+      const difficulty = this.initialsInput._difficulty;
+      const levelReached = this.initialsInput._levelReached;
+      const completed = this.initialsInput._completed;
+      this.leaderboardPanel.addEntry(initials, score, time, difficulty, levelReached, completed);
       this.leaderboardPanel.open(score);
       this.state = CONFIG.STATES.LEADERBOARD;
+    } else if (action === 'CANCEL') {
+      // Return to game over screen if came from there, otherwise menu
+      if (this._prevStateBeforeInitials === CONFIG.STATES.GAME_OVER) {
+        this.state = CONFIG.STATES.GAME_OVER;
+      } else {
+        this.state = CONFIG.STATES.MENU;
+        this.mainMenu.selected = 0;
+      }
+    }
+  }
+
+  _updateDifficultySelect() {
+    const action = this.difficultySelect.update(this.input, this.audio);
+    if (action === 'BACK') {
+      this.state = CONFIG.STATES.MENU;
+      this.mainMenu.selected = 0;
+    } else if (action) {
+      // action is a difficulty ID (e.g., 'OPERATIVE')
+      this._difficulty = action;
+      this._speedrunMode = false;
+      this.hud.speedrunMode = false;
+
+      // For new game: show save slot panel in SAVE mode
+      this._saveSlotContext = 'SAVE';
+      this.saveSlotPanel.open('SAVE', this.saveManager.getSlots(), this._difficulty);
+      this.state = CONFIG.STATES.SAVE_SLOTS;
+    }
+  }
+
+  _updateSaveSlots() {
+    const result = this.saveSlotPanel.update(this.input, this.audio);
+    if (!result) return;
+
+    if (result.action === 'BACK') {
+      if (this._saveSlotContext === 'SAVE') {
+        // Came from difficulty select (new game flow) — go back to difficulty
+        this.state = CONFIG.STATES.DIFFICULTY_SELECT;
+      } else if (this._saveSlotContext === 'LOAD') {
+        // Came from main menu CONTINUE
+        this.state = CONFIG.STATES.MENU;
+      } else if (this._saveSlotContext === 'SAVE_PAUSE') {
+        // Came from pause menu SAVE
+        this.state = CONFIG.STATES.PAUSED;
+        this.pauseMenu.reset();
+      }
+      return;
+    }
+
+    if (result.action === 'DELETE') {
+      this.saveManager.deleteSlot(result.slotIndex);
+      this.saveSlotPanel.refreshSlots(this.saveManager.getSlots());
+      return;
+    }
+
+    if (result.action === 'LOAD') {
+      this._activeSaveSlot = result.slotIndex;
+      this._speedrunMode = false;
+      this.hud.speedrunMode = false;
+      this._loadGame(result.slotIndex);
+      return;
+    }
+
+    if (result.action === 'SAVE') {
+      if (this._saveSlotContext === 'SAVE' || this._saveSlotContext === 'SAVE_PAUSE') {
+        this._activeSaveSlot = result.slotIndex;
+
+        if (this._saveSlotContext === 'SAVE') {
+          // New game — start fresh
+          this._difficulty = result.difficulty || this._difficulty;
+          this.scoreManager.reset();
+          this._collectedShardIds.clear();
+          this._collectedLifeShardIds.clear();
+          this._playedCutscenes.clear();
+          this._totalKills = 0;
+          this._totalShardsCollected = 0;
+          this._totalDodges = 0;
+          this._totalPlayTime = 0;
+
+          // Don't save for hardcore — no saves allowed
+          const diffPreset = this.getDifficultyPreset();
+          if (!diffPreset.hardcore) {
+            this._saveGameToSlot(result.slotIndex);
+          }
+
+          this._startLevel(0);
+        } else {
+          // Mid-game save from pause menu
+          this._saveGameToSlot(result.slotIndex);
+          this.state = CONFIG.STATES.PAUSED;
+          this.pauseMenu.reset();
+        }
+      }
     }
   }
 
   // ─── CUTSCENE HELPERS ────────────────────────────
+
+  /**
+   * Get the current difficulty preset object.
+   * @returns {Object} Difficulty preset from CONFIG.DIFFICULTY
+   */
+  getDifficultyPreset() {
+    return CONFIG.DIFFICULTY[this._difficulty] || CONFIG.DIFFICULTY[CONFIG.DEFAULT_DIFFICULTY];
+  }
+
+  /**
+   * Get enemies in hitbox range, sorted by distance to player (nearest first).
+   * @param {import('../entities/Player.js').Player} player
+   * @param {import('../entities/Enemy.js').Enemy[]} enemies
+   * @param {{x:number,y:number,w:number,h:number}} hitbox
+   * @returns {import('../entities/Enemy.js').Enemy[]}
+   */
+  _getTargetPriority(player, enemies, hitbox) {
+    const inRange = [];
+    const pcx = player.x + player.width / 2;
+    const pcy = player.y + player.height / 2;
+    for (const enemy of enemies) {
+      if (!enemy.active || enemy.state === 'DEAD' || enemy._isCorpse) continue;
+      if (enemy.overlapsHitbox(hitbox)) {
+        const dx = (enemy.x + enemy.width / 2) - pcx;
+        const dy = (enemy.y + enemy.height / 2) - pcy;
+        inRange.push({ enemy, dist: dx * dx + dy * dy });
+      }
+    }
+    inRange.sort((a, b) => a.dist - b.dist);
+    return inRange.map(e => e.enemy);
+  }
+
+  /**
+   * Get a specific difficulty multiplier.
+   * @param {string} param One of: playerDamageMult, enemyHpMult, enemyDamageMult, staminaDrainMult, scoreMult
+   * @returns {number}
+   */
+  getDifficultyMultiplier(param) {
+    const preset = this.getDifficultyPreset();
+    return preset[param] ?? 1.0;
+  }
 
   /**
    * Play a cutscene and execute callback on completion.
@@ -647,20 +1090,28 @@ export class Game {
       if (totalTime < 1800) { // under 30 minutes
         this.achievementManager.unlock('speedrun_all');
       }
+      // Save best ghost if new record
+      if (isRecord) {
+        this.replayManager.saveBestGhost(totalTime).catch(() => {});
+      }
       this._speedrunMode = false;
       this.hud.speedrunMode = false;
+      this.hud.ghostAvailable = false;
+      this.hud.ghostDelta = null;
     }
 
-    // Check leaderboard qualification
-    const finalScore = this.scoreManager.score;
+    // Check leaderboard qualification (apply difficulty score multiplier)
+    const rawScore = this.scoreManager.score;
+    const diffPreset = this.getDifficultyPreset();
+    const finalScore = Math.round(rawScore * diffPreset.scoreMult);
     const totalTime = this._totalPlayTime;
 
     if (postCutscene && !wasSpeedrun) {
       this._playCutscene(postCutscene, () => {
-        this._checkLeaderboardEntry(finalScore, totalTime);
+        this._checkLeaderboardEntry(finalScore, totalTime, true);
       });
     } else {
-      this._checkLeaderboardEntry(finalScore, totalTime);
+      this._checkLeaderboardEntry(finalScore, totalTime, true);
     }
   }
 
@@ -668,14 +1119,23 @@ export class Game {
    * After game ends, check if player qualifies for leaderboard.
    * @param {number} score
    * @param {number} time
+   * @param {boolean} [completed=true] Whether the run was completed
    */
-  _checkLeaderboardEntry(score, time) {
+  _checkLeaderboardEntry(score, time, completed = true) {
+    // Store previous state so InitialsInput cancel can return correctly
+    this._prevStateBeforeInitials = this.state;
+
     if (this.leaderboardPanel.qualifies(score)) {
       this.initialsInput.open(score, time);
+      this.initialsInput.setMetadata(
+        this._difficulty,
+        completed,
+        completed ? null : this.levelManager.currentLevelIndex
+      );
       this.state = CONFIG.STATES.INITIALS_INPUT;
     } else {
-      this.state = CONFIG.STATES.MENU;
-      this.mainMenu.selected = 0;
+      this.leaderboardPanel.open(null);
+      this.state = CONFIG.STATES.LEADERBOARD;
     }
   }
 
@@ -686,9 +1146,10 @@ export class Game {
    * @param {number} index Level index
    */
   _startLevel(index) {
-    // Check for pre-level cutscene (skip in speedrun)
+    // Check for pre-level cutscene (skip in speedrun, skip if already played)
     const preCutscene = PRE_LEVEL_CUTSCENES[index];
-    if (preCutscene && !this._speedrunMode) {
+    if (preCutscene && !this._speedrunMode && !this._playedCutscenes.has(preCutscene)) {
+      this._playedCutscenes.add(preCutscene);
       this._playCutscene(preCutscene, () => this._doStartLevel(index));
       return;
     }
@@ -712,12 +1173,22 @@ export class Game {
     // Create player
     this.player = new Player(data.playerSpawn.x, data.playerSpawn.y);
     this.player.score = this.scoreManager.score;
+    this.player._game = this; // Reference for difficulty-aware fall damage
 
-    // Create enemies via EntityFactory
+    // Create enemies via EntityFactory (apply difficulty HP multiplier)
+    const enemyHpMult = this.getDifficultyMultiplier('enemyHpMult');
     this.enemies = [];
     for (const e of data.enemies) {
       const enemy = EntityFactory.createEnemy(e);
-      if (enemy) this.enemies.push(enemy);
+      if (enemy) {
+        // Apply difficulty health multiplier
+        const scaledHP = Math.ceil(enemy.maxHealth * enemyHpMult);
+        enemy.maxHealth = scaledHP;
+        enemy.health = scaledHP;
+        // Store enemy damage multiplier for use in combat
+        enemy._damageMult = this.getDifficultyMultiplier('enemyDamageMult');
+        this.enemies.push(enemy);
+      }
     }
 
     // Create traps via EntityFactory
@@ -741,6 +1212,14 @@ export class Game {
       this.healthPacks.push(EntityFactory.createHealthPack(h));
     }
 
+    // Create life shards
+    this.lifeShards = [];
+    for (const ls of (data.lifeShards || [])) {
+      if (!this._collectedLifeShardIds.has(ls.id)) {
+        this.lifeShards.push(EntityFactory.createLifeShard(ls));
+      }
+    }
+
     // Clear projectiles
     this.projectiles = [];
 
@@ -757,6 +1236,16 @@ export class Game {
     // Show level name
     this.hud.showLevelName(data.name);
 
+    // Update HUD with level progress and difficulty
+    this.hud.setDifficulty(this._difficulty);
+    this.hud.setLevelProgress(
+      this.levelManager.act,
+      this.levelManager.getLevelInActIndex(),
+      this.levelManager.getLevelsInCurrentAct(),
+      this.levelManager.isBossLevel,
+      this.levelManager.totalShardsInCurrentLevel
+    );
+
     // Reset timers
     this._levelStartTime = performance.now();
     this._playTime = 0;
@@ -766,6 +1255,12 @@ export class Game {
     // Speedrun split timing
     if (this._speedrunMode) {
       this._speedrunLevelStart = performance.now();
+      // Start recording ghost data for this level
+      this.replayManager.startRecording(index);
+      // Start ghost playback for this level
+      this.replayManager.startGhostForLevel(index);
+      this.hud.ghostAvailable = this.replayManager.hasGhost();
+      this.hud.ghostEnabled = this._ghostEnabled;
     }
 
     // Start BGM
@@ -823,6 +1318,9 @@ export class Game {
       this._speedrunSplits[levelIndex] = splitTime;
       this.saveManager.saveSplit(levelIndex, splitTime);
 
+      // End ghost recording for this level
+      this.replayManager.endRecording();
+
       // In speedrun, auto-advance (skip level complete screen for faster flow)
       const next = levelIndex + 1;
       if (next < this.levelManager.totalLevels) {
@@ -841,30 +1339,50 @@ export class Game {
       this._totalShards,
       this._playTime
     );
+    this.levelCompleteScreen.setSpeedrunMode(this._speedrunMode);
 
     this.state = CONFIG.STATES.LEVEL_COMPLETE;
   }
 
   /**
-   * Save game at checkpoint.
+   * Save game at checkpoint (to active slot).
    */
   _saveGame() {
-    this.saveManager.save({
+    // No saves in hardcore, speedrun, or training mode
+    const diffPreset = this.getDifficultyPreset();
+    if (diffPreset.hardcore || this._speedrunMode || this._trainingMode) return;
+    if (this._activeSaveSlot < 0) return;
+
+    this._saveGameToSlot(this._activeSaveSlot);
+  }
+
+  /**
+   * Save game state to a specific slot.
+   * @param {number} slotIndex 0-2
+   */
+  _saveGameToSlot(slotIndex) {
+    this.saveManager.save(slotIndex, {
       level: this.levelManager.currentLevelIndex,
       score: this.scoreManager.score,
-      health: this.player.health,
-      shardsCollected: this.player.shardsCollected,
+      health: this.player ? this.player.health : CONFIG.PLAYER.MAX_HEALTH,
+      maxHealth: this.player ? this.player.maxHealth : CONFIG.PLAYER.MAX_HEALTH,
+      shardsCollected: this.player ? this.player.shardsCollected : 0,
       collectedShardIds: [...this._collectedShardIds],
-      checkpointX: this.player.checkpointX,
-      checkpointY: this.player.checkpointY,
+      lifeShardsCollected: this.player ? this.player.lifeShardsCollected : 0,
+      collectedLifeShardIds: [...this._collectedLifeShardIds],
+      checkpointX: this.player ? this.player.checkpointX : 0,
+      checkpointY: this.player ? this.player.checkpointY : 0,
+      difficulty: this._difficulty,
+      playTime: this._totalPlayTime + (performance.now() - this._levelStartTime) / 1000,
     });
   }
 
   /**
-   * Load game from save.
+   * Load game from a save slot.
+   * @param {number} slotIndex 0-2
    */
-  _loadGame() {
-    const data = this.saveManager.load();
+  _loadGame(slotIndex) {
+    const data = this.saveManager.load(slotIndex);
     if (!data) {
       // No save — start new game
       this.scoreManager.reset();
@@ -872,14 +1390,22 @@ export class Game {
       return;
     }
 
+    // Restore difficulty from save
+    this._difficulty = data.difficulty || CONFIG.DEFAULT_DIFFICULTY;
+    this._activeSaveSlot = slotIndex;
+
     this.scoreManager.score = data.score || 0;
     this._collectedShardIds = new Set(data.collectedShardIds || []);
+    this._collectedLifeShardIds = new Set(data.collectedLifeShardIds || []);
+    this._totalPlayTime = data.playTime || 0;
     this._startLevel(data.level || 0);
 
     // Restore state
     if (this.player) {
       this.player.health = data.health || CONFIG.PLAYER.MAX_HEALTH;
+      this.player.maxHealth = data.maxHealth || CONFIG.PLAYER.MAX_HEALTH;
       this.player.shardsCollected = data.shardsCollected || 0;
+      this.player.lifeShardsCollected = data.lifeShardsCollected || 0;
       this.player.score = this.scoreManager.score;
       if (data.checkpointX != null) {
         this.player.x = data.checkpointX;
@@ -887,6 +1413,126 @@ export class Game {
         this.player.setCheckpoint(data.checkpointX, data.checkpointY);
       }
     }
+  }
+
+  // ─── TRAINING MODE ────────────────────────────────
+
+  /**
+   * Start training mode from the main menu.
+   */
+  _startTrainingMode() {
+    this._trainingMode = true;
+    this._speedrunMode = false;
+    this.hud.speedrunMode = false;
+    this.hud.trainingMode = true;
+    this.scoreManager.reset();
+    this._collectedShardIds.clear();
+    this._collectedLifeShardIds.clear();
+    this._totalKills = 0;
+    this._totalShardsCollected = 0;
+    this._totalDodges = 0;
+    this._totalPlayTime = 0;
+    this._trainingRespawnTimer = 0;
+    this._trainingEnemyRespawnTimer = 0;
+
+    // Store enemy data for respawning
+    if (TRAINING_LEVEL.enemies.length > 0) {
+      this._trainingEnemyData = TRAINING_LEVEL.enemies[0];
+    }
+
+    this._doStartTrainingLevel();
+  }
+
+  /**
+   * Load and start the training level directly (bypasses LevelManager index).
+   */
+  _doStartTrainingLevel() {
+    const data = TRAINING_LEVEL;
+
+    // Manually set up the level via LevelManager's tileMap
+    this.levelManager.loadTrainingLevel(data);
+    const tileMap = this.levelManager.tileMap;
+
+    // Setup camera bounds
+    this.camera.setBounds(tileMap.pixelWidth, tileMap.pixelHeight);
+
+    // Set background theme
+    this.renderer.setTheme(data.bgTheme);
+
+    // Create player at spawn (use OPERATIVE defaults for training)
+    this.player = new Player(data.playerSpawn.x, data.playerSpawn.y);
+    this.player.score = 0;
+    this.player._game = this;
+
+    // Create enemies via EntityFactory (apply difficulty HP multiplier)
+    const enemyHpMult = this.getDifficultyMultiplier('enemyHpMult');
+    this.enemies = [];
+    for (const e of data.enemies) {
+      const enemy = EntityFactory.createEnemy(e);
+      if (enemy) {
+        const scaledHP = Math.ceil(enemy.maxHealth * enemyHpMult);
+        enemy.maxHealth = scaledHP;
+        enemy.health = scaledHP;
+        enemy._damageMult = this.getDifficultyMultiplier('enemyDamageMult');
+        this.enemies.push(enemy);
+      }
+    }
+
+    // Create traps
+    this.traps = [];
+    for (const t of data.traps) {
+      const trap = EntityFactory.createTrap(t);
+      if (trap) this.traps.push(trap);
+    }
+
+    // Create collectibles
+    this.shards = [];
+    for (const s of data.shards) {
+      this.shards.push(EntityFactory.createShard(s));
+    }
+    this._totalShards = data.shards.length;
+
+    this.healthPacks = [];
+    for (const h of (data.healthPacks || [])) {
+      this.healthPacks.push(EntityFactory.createHealthPack(h));
+    }
+
+    this.lifeShards = [];
+    for (const ls of (data.lifeShards || [])) {
+      this.lifeShards.push(EntityFactory.createLifeShard(ls));
+    }
+
+    // Clear projectiles
+    this.projectiles = [];
+    this._bossDefeated = false;
+
+    // Setup tutorial
+    this.tutorial.setup(data.tutorials || []);
+
+    // Camera snap to player
+    this.camera.x = this.player.x - CONFIG.WIDTH / 2;
+    this.camera.y = this.player.y - CONFIG.HEIGHT / 2;
+
+    // Show level name
+    this.hud.showLevelName(data.name);
+
+    // Update HUD with training progress and difficulty
+    this.hud.setDifficulty(this._difficulty);
+    this.hud.setLevelProgress(0, 0, 0, false, data.shards ? data.shards.length : 0);
+
+    // Reset timers
+    this._levelStartTime = performance.now();
+    this._playTime = 0;
+    this._tookDamage = false;
+    this._levelKillCount = 0;
+    this._trainingRespawnTimer = 0;
+    this._trainingEnemyRespawnTimer = 0;
+
+    // Start BGM
+    this.audio.startBGM();
+
+    // Set state
+    this.state = CONFIG.STATES.PLAYING;
   }
 
   // ─── RENDER ───────────────────────────────────────
@@ -941,6 +1587,20 @@ export class Game {
       case CONFIG.STATES.INITIALS_INPUT:
         this.initialsInput.render(ctx);
         break;
+
+      case CONFIG.STATES.DIFFICULTY_SELECT:
+        this.difficultySelect.render(ctx);
+        break;
+
+      case CONFIG.STATES.SAVE_SLOTS:
+        // Render appropriate background based on context
+        if (this._saveSlotContext === 'SAVE_PAUSE') {
+          this._renderGame(ctx);
+        } else {
+          this.mainMenu.render(ctx);
+        }
+        this.saveSlotPanel.render(ctx);
+        break;
     }
   }
 
@@ -973,6 +1633,9 @@ export class Game {
     for (const shard of this.shards) {
       shard.render(ctx, camX, camY);
     }
+    for (const ls of this.lifeShards) {
+      ls.render(ctx, camX, camY);
+    }
     for (const hp of this.healthPacks) {
       hp.render(ctx, camX, camY);
     }
@@ -982,9 +1645,34 @@ export class Game {
       enemy.render(ctx, camX, camY);
     }
 
+    // Boss HP bar (top-center of screen)
+    for (const enemy of this.enemies) {
+      if (enemy.displayName && enemy.active && enemy.state !== 'DEAD' && !enemy._isCorpse) {
+        const phase = typeof enemy.phase === 'number' ? enemy.phase : 0;
+        const maxPhase = enemy._maxPhase || 0;
+        SpriteRenderer.drawBossHPBar(ctx, enemy.displayName, enemy.health, enemy.maxHealth, this._frameCount, phase, maxPhase);
+        break;
+      }
+    }
+
     // Projectiles
     for (const proj of this.projectiles) {
       proj.render(ctx, camX, camY);
+    }
+
+    // Ghost (rendered BEFORE player so player draws on top)
+    if (this._speedrunMode && this._ghostEnabled && this.replayManager.hasGhost()) {
+      const ghostPos = this.replayManager.getGhostPosition();
+      if (ghostPos) {
+        SpriteRenderer.drawGhost(
+          ctx,
+          ghostPos.x, ghostPos.y,
+          ghostPos.facingRight,
+          ghostPos.state,
+          this._frameCount,
+          camX, camY
+        );
+      }
     }
 
     // Player
@@ -1001,6 +1689,33 @@ export class Game {
 
     // HUD (drawn in screen space, no camera offset)
     this.hud.render(ctx, this.player);
+
+    // Replay feedback message
+    if (this.replayManager.feedbackMessage && this.replayManager.feedbackTimer > 0) {
+      const alpha = Math.min(1, this.replayManager.feedbackTimer / 30);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      BitmapFont.drawCentered(ctx, this.replayManager.feedbackMessage, CONFIG.WIDTH / 2, CONFIG.HEIGHT / 2 - 40, {
+        color: this.replayManager.feedbackColor, size: 16, glow: true, glowBlur: 8,
+      });
+      ctx.restore();
+    }
+
+    // HP upgrade notification
+    if (this._hpUpgradeTimer > 0) {
+      this._hpUpgradeTimer--;
+      const alpha = Math.min(1, this._hpUpgradeTimer / 30);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.font = '20px "Courier New", monospace';
+      ctx.textAlign = 'center';
+      ctx.shadowBlur = 16;
+      ctx.shadowColor = CONFIG.COLORS.MAGENTA;
+      ctx.fillStyle = CONFIG.COLORS.MAGENTA;
+      ctx.fillText('MAX HP INCREASED!', CONFIG.WIDTH / 2, 100);
+      ctx.shadowBlur = 0;
+      ctx.restore();
+    }
 
     // Achievement notifications (above HUD)
     this.achievementManager.renderNotifications(ctx);
