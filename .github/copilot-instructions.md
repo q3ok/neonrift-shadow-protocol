@@ -1,193 +1,201 @@
 # Project-Specific Copilot Instructions
 
 > **This file is your project's "constitution" for all Copilot Chat Agents.**
-> Fill in every section below so that the Orchestrator, Planner, Designer, Coder, FastCoder, Reviewer, and Tester agents understand your project's conventions.
-> Replace all `<!-- FILL IN: ... -->` markers with your actual values.
+> All agents should understand this project's conventions before making changes.
+
+<!-- AutoConfig: generated 2026-02-16 -->
 
 ---
 
 ## Project Overview
 
-- **Project name**: <!-- FILL IN: e.g., "MyApp" -->
-- **Description**: <!-- FILL IN: one-sentence summary of the application -->
-- **PHP version**: <!-- FILL IN: e.g., 8.3, 8.4 -->
-- **Runs in Docker?**: <!-- FILL IN: yes / no -->
+- **Project name**: NEONRIFT: SHADOW PROTOCOL (`neonrift-shadow-protocol`)
+- **Description**: A fully playable 2D cyberpunk platformer browser game inspired by Prince of Persia, built with vanilla JavaScript and Canvas 2D — zero external dependencies.
+- **Language**: JavaScript (ES6 modules)
+- **Runs in Docker?**: No — static files served via any HTTP server; deployed to GitHub Pages.
 
 ---
 
 ## Architecture
 
-- **Architectural pattern**: <!-- FILL IN: e.g., MVC, Hexagonal / Ports & Adapters, DDD, CQRS, Front Controller + MVC, microservices, etc. -->
-- **Layers / flow**: <!-- FILL IN: e.g., "Controller → Service → Repository → Database" or "Handler → Command Bus → Domain → Infrastructure" -->
-- **Entry point**: <!-- FILL IN: e.g., "public/index.php (front controller)", "bin/console (CLI)", "artisan" -->
-- **Routing mechanism**: <!-- FILL IN: e.g., "Symfony Router", "Laravel routes/web.php", "custom front controller dispatch" -->
+- **Architectural pattern**: Component-based game architecture with a central Game loop, entity system, and layered rendering.
+- **Layers / flow**: `index.html` → `main.js` → `Game.js` (game loop & state machine) → Systems (Input, Physics, Collision, Camera, Audio) → Entities (Player, Enemies, Traps) → Rendering (Renderer, SpriteRenderer, ParticleSystem, Effects) → Canvas 2D output.
+- **Entry point**: `public/index.html` loads `public/src/main.js` (ES6 module), which instantiates the `Game` class.
+- **State management**: Finite state machine in `Game.js` (`MENU`, `PLAYING`, `PAUSED`, `GAME_OVER`, `LEVEL_COMPLETE`, `CUTSCENE`, `SETTINGS`, `ACHIEVEMENTS`, `LEADERBOARD`, `INITIALS_INPUT`).
+- **Game loop**: Fixed timestep at 60 FPS (`requestAnimationFrame` + delta accumulation).
 
 ---
 
 ## Tech Stack
 
-| Component         | Technology                                                                 |
-|--------------------|---------------------------------------------------------------------------|
-| **Framework**      | <!-- FILL IN: e.g., Laravel 11, Symfony 7, Slim 4, none (vanilla PHP) --> |
-| **Template engine** | <!-- FILL IN: e.g., Blade, Twig, Smarty 5, plain PHP -->                |
-| **CSS framework**  | <!-- FILL IN: e.g., Tailwind CSS, Bootstrap 5, AdminLTE 3 + Bootstrap 4 --> |
-| **JS libraries**   | <!-- FILL IN: e.g., Alpine.js, Livewire, jQuery, Stimulus, vanilla JS --> |
-| **Database**       | <!-- FILL IN: e.g., MySQL 8, PostgreSQL 16, MariaDB 11, SQLite -->       |
-| **Cache**          | <!-- FILL IN: e.g., Redis, Memcached, APCu, none -->                     |
-| **Queue / Jobs**   | <!-- FILL IN: e.g., Laravel Queues + Redis, Symfony Messenger, none -->   |
+| Component            | Technology                                                  |
+|-----------------------|-------------------------------------------------------------|
+| **Language**          | Vanilla JavaScript (ES6 modules, no transpiler, no bundler) |
+| **Rendering**         | Canvas 2D API — 100% procedural graphics (no image assets)  |
+| **Audio**             | Web Audio API — procedural sound generation (no audio files) |
+| **Persistence**       | `localStorage` (save games, speedrun splits, leaderboard, achievements, settings) |
+| **CSS**               | Inline `<style>` in `index.html` (minimal — canvas-based game) |
+| **Build system**      | None — raw ES6 modules served directly                      |
+| **Package manager**   | None — zero external dependencies                           |
+| **Hosting**           | GitHub Pages (static)                                       |
 
 ---
 
 ## Naming Conventions
 
-- **Class naming**: <!-- FILL IN: e.g., "PSR-4 namespaced (App\Http\Controllers\UserController)", "Underscore-to-directory (Controller_UserController)", "PascalCase" -->
-- **File naming**: <!-- FILL IN: e.g., "PSR-4 mapping (src/Http/Controllers/UserController.php)", "underscore auto-load mapping" -->
-- **Autoloading**: <!-- FILL IN: e.g., "Composer PSR-4", "custom spl_autoload_register with underscore-to-directory mapping" -->
-- **Method naming**: <!-- FILL IN: e.g., "camelCase", "snake_case" -->
-- **Database tables**: <!-- FILL IN: e.g., "snake_case plural (users, order_items)", "singular (user, order_item)" -->
+- **Class naming**: PascalCase, one class per file (`Player`, `Enemy`, `SentinelDrone`, `LevelManager`, `ParticleSystem`)
+- **File naming**: PascalCase matching class name (`Player.js`, `LevelManager.js`, `ParticleSystem.js`)
+- **Module system**: ES6 `import`/`export` — each file exports a single class or data constant
+- **Method naming**: camelCase (`takeDamage()`, `drawParallax()`, `setTheme()`)
+- **Constants**: UPPER_SNAKE_CASE in `CONFIG` object and internal state enums (`CONFIG.PLAYER.JUMP_FORCE`, `S.IDLE`, `S.ATTACK_LIGHT`)
+- **Private members**: underscore-prefixed (`_hurtTimer`, `_coyoteTimer`, `_audioInitialized`)
+- **JSDoc**: `@fileoverview` at top of each file; `@param`/`@returns`/`@type` annotations on constructors and public methods
 
 ---
 
-## Security
+## Project Structure
 
-- **Authentication**: <!-- FILL IN: e.g., "Laravel Sanctum", "Symfony Security", "custom session-based auth with requireLogin()" -->
-- **CSRF protection**: <!-- FILL IN: e.g., "@csrf in Blade forms", "csrf_token() in Twig", "verifyCsrfToken() on all POST actions" -->
-- **XSS prevention**: <!-- FILL IN: e.g., "Blade auto-escapes by default", "{$var|escape} in Smarty", "htmlspecialchars() manually" -->
-- **SQL injection prevention**: <!-- FILL IN: e.g., "Eloquent ORM / query builder", "Doctrine DBAL prepared statements", "custom execute_query() with parameterized queries" -->
-- **Authorization / ACL**: <!-- FILL IN: e.g., "Laravel Gates & Policies", "Symfony Voters", "custom requireLogin() / requireTenantAdmin() / requireSuperAdmin() guards" -->
-- **Secrets management**: <!-- FILL IN: e.g., ".env files via vlucas/phpdotenv", "Symfony secrets vault", "environment variables" -->
+```
+public/                      # Web root (deployed to GitHub Pages)
+├── index.html               # Single HTML page with <canvas>
+└── src/
+    ├── main.js              # Bootstrap: DOM ready → new Game(canvas).start()
+    ├── core/                # Engine core systems
+    │   ├── Game.js          # Game loop, state machine, orchestration
+    │   ├── Input.js         # Keyboard input handler
+    │   ├── Camera.js        # Smooth follow camera with screen shake
+    │   ├── Physics.js       # Gravity, velocity, friction
+    │   ├── Collision.js     # AABB + tile-based collision detection
+    │   ├── AudioManager.js  # Web Audio API procedural sounds
+    │   └── AssetManager.js  # Asset stub (all graphics are procedural)
+    ├── rendering/           # Visual systems
+    │   ├── Renderer.js      # Layer-based rendering, parallax backgrounds
+    │   ├── SpriteRenderer.js # Procedural entity drawing (Canvas primitives)
+    │   ├── ParticleSystem.js # Object-pooled particle effects
+    │   ├── Effects.js       # Screen shake, flash, scanlines
+    │   └── BitmapFont.js    # Text rendering with glow effects
+    ├── entities/            # Game entities
+    │   ├── Player.js        # 12-state player (run/jump/combat/climb)
+    │   ├── Enemy.js         # Base enemy class (state machine, health, hurt/death)
+    │   ├── SentinelDrone.js # Melee patrol guard enemy
+    │   ├── HoverDrone.js    # Flying ranged enemy
+    │   ├── EnforcerMech.js  # Heavy armored unit
+    │   ├── WardanFrame.js   # Act 1 boss (3 phases)
+    │   ├── AxiomCore.js     # Final boss (4 phases)
+    │   ├── Projectile.js    # Energy bolt projectile
+    │   ├── EntityFactory.js # Entity instantiation factory
+    │   ├── LaserTrap.js     # Toggling laser hazard
+    │   ├── SpikeTrap.js     # Periodic spike trap
+    │   ├── Trap.js          # Base trap class
+    │   ├── DataShard.js     # Score collectible
+    │   └── HealthPack.js    # Health restore pickup
+    ├── level/               # Level management
+    │   ├── LevelManager.js  # Level loading + transitions
+    │   └── TileMap.js       # Tile rendering + collision layer
+    ├── ui/                  # User interface (drawn on canvas)
+    │   ├── MainMenu.js      # Title screen with neon rain
+    │   ├── PauseMenu.js     # In-game pause overlay
+    │   ├── HUD.js           # Health/stamina/score/speedrun timer
+    │   ├── GameOverScreen.js # Death screen
+    │   ├── LevelCompleteScreen.js # Victory stats
+    │   ├── SettingsMenu.js  # Volume, difficulty, toggles
+    │   ├── AchievementsPanel.js # Achievement browser
+    │   ├── LeaderboardPanel.js  # Top 10 scores
+    │   ├── InitialsInput.js # 3-char name entry for leaderboard
+    │   └── Tutorial.js      # Contextual tutorial prompts
+    ├── story/               # Narrative system
+    │   ├── CutsceneManager.js # Dialog engine with character portraits
+    │   └── cutscenes.js     # All cutscene data (pre/post level)
+    ├── systems/             # Game systems
+    │   ├── SaveManager.js   # localStorage persistence (saves, speedrun, splits)
+    │   ├── ScoreManager.js  # Score tracking + high scores
+    │   └── AchievementManager.js # 21 achievements tracking + notifications
+    └── data/                # Configuration & content data
+        ├── config.js        # Game constants (CONFIG), colors, states, tile types
+        ├── levels.js        # All 12 level definitions (tiles, entities, checkpoints)
+        └── achievements.js  # Achievement definitions (21 total)
+
+scripts/                     # Node.js utility scripts (NOT deployed)
+├── validate-levels.js       # Validates level data integrity
+└── double-level-coords.js   # Scales level coordinates
+```
 
 ---
 
-## Multi-Tenancy (optional — remove if not applicable)
+## Persistence (localStorage)
 
-- **Multi-tenant?**: <!-- FILL IN: yes / no -->
-- **Tenant scoping strategy**: <!-- FILL IN: e.g., "All DB queries filtered by tenant_id column", "Separate databases per tenant", "Schema-based isolation" -->
-- **Tenant identification**: <!-- FILL IN: e.g., "Subdomain", "Session / authenticated user", "URL path prefix", "Request header" -->
-- **Public ID format**: <!-- FILL IN: e.g., "UUIDv7 in URLs, bigint internally", "UUIDs everywhere", "sequential IDs" -->
-
----
-
-## Database
-
-- **ORM / abstraction**: <!-- FILL IN: e.g., "Eloquent", "Doctrine ORM", "custom Repository pattern with PDO", "plain PDO" -->
-- **Migration system**: <!-- FILL IN: e.g., "php artisan migrate", "doctrine:migrations:migrate", "manual SQL files in sql/migrations/", "Phinx" -->
-- **Migration conventions**: <!-- FILL IN: e.g., "Laravel migration classes", "Doctrine migration classes", "raw SQL files named YYYYMMDD_NNN_description.sql" -->
-- **Repository conventions**: <!-- FILL IN: e.g., "Eloquent models in app/Models/", "Doctrine repositories", "custom Repository_* classes extending a base DatabaseRepository" -->
-- **Query conventions**: <!-- FILL IN: e.g., "Use query builder, avoid raw SQL", "All queries go through repository layer", "update()/delete() require non-empty WHERE clause" -->
-
----
-
-## Templates / Views
-
-- **Engine**: <!-- FILL IN: same as template engine above -->
-- **Layout structure**: <!-- FILL IN: e.g., "Blade layouts with @extends/@section", "Twig base template with blocks", "Smarty {extends file='layout.tpl'} with blocks (title, content, scripts, styles)" -->
-- **Component system**: <!-- FILL IN: e.g., "Blade components", "Twig includes/embeds", "Smarty includes", "none" -->
-- **Escaping conventions**: <!-- FILL IN: e.g., "Blade {{ }} auto-escapes", "Twig {{ }} auto-escapes", "{$var|escape} required in Smarty" -->
-- **UI patterns**: <!-- FILL IN: e.g., "Cards for content, DataTables for lists", "AdminLTE cards with card-header/card-body/card-footer", "custom component library" -->
-
----
-
-## File Storage
-
-- **Abstraction**: <!-- FILL IN: e.g., "Laravel Storage (Flysystem)", "Flysystem directly", "custom S3 wrapper", "local disk only" -->
-- **User uploads**: <!-- FILL IN: e.g., "Stored in S3 via Storage facade", "Stored via custom Storage_S3Storage class", "local public/uploads/" -->
+- **Save system**: `SaveManager` class stores game state under `neonrift_save` key (level, score, health, shards, checkpoint position).
+- **Speedrun data**: Best times stored under `neonrift_speedrun` and `neonrift_splits` keys.
+- **Leaderboard**: Top 10 scores with 3-character initials.
+- **Achievements**: Tracked via `AchievementManager`, persisted to localStorage.
+- **Settings**: Volume, difficulty, scanline toggle — persisted to localStorage.
 
 ---
 
 ## Logging & Error Handling
 
-- **Logging mechanism**: <!-- FILL IN: e.g., "Laravel Log facade (Monolog)", "Symfony Logger", "custom AppLogger class", "Monolog directly" -->
-- **Error handling**: <!-- FILL IN: e.g., "Laravel exception handler", "Symfony error listener", "custom error handler that logs with UUID and returns safe messages" -->
-- **Error display policy**: <!-- FILL IN: e.g., "Never expose stack traces to users", "Show detailed errors only in debug mode" -->
-
----
-
-## Audit Logging (optional — remove if not applicable)
-
-- **Audit logging mechanism**: <!-- FILL IN: e.g., "Custom auditRepo->log(tenantId, userId, 'domain.action', [details])", "Spatie Activity Log", "custom events table" -->
-- **Convention**: <!-- FILL IN: e.g., "Dot-notation event names: 'user.created', 'order.deleted'", "Enum-based event types" -->
-- **When to log**: <!-- FILL IN: e.g., "All create/update/delete operations on business entities" -->
-
----
-
-## Translations / i18n
-
-- **System**: <!-- FILL IN: e.g., "Laravel __() / trans()", "Symfony Translator", "custom AppTexts::t(...) / {$texts->text('key')}", "gettext", "none" -->
-- **Translation file format**: <!-- FILL IN: e.g., "PHP arrays in lang/", "YAML in translations/", "JSON files", "PO/MO files" -->
+- **Logging mechanism**: `console.warn()` / `console.error()` for non-critical failures (save/load errors).
+- **Error handling**: try/catch around localStorage operations; graceful fallback on failure.
+- **Error display policy**: Errors logged to browser console only; never displayed to the player.
 
 ---
 
 ## Testing
 
-- **Framework**: <!-- FILL IN: e.g., "Pest", "PHPUnit", "custom CLI test scripts", "Codeception" -->
-- **Test directory**: <!-- FILL IN: e.g., "tests/", "app/tests/", "tests/Unit/ and tests/Feature/" -->
-- **Run command**: <!-- FILL IN: e.g., "php artisan test", "vendor/bin/phpunit", "docker compose exec php php /app/tests/<test>.php" -->
-- **Docker test command** (if applicable): <!-- FILL IN: e.g., "docker compose exec php vendor/bin/phpunit", "docker compose exec app php artisan test" -->
-- **Test conventions**: <!-- FILL IN: e.g., "Pest style with it() / expect()", "PHPUnit with test methods", "Custom assert_test() function in standalone CLI scripts" -->
+- **Framework**: None — no automated test suite currently exists.
+- **Utility scripts**: `scripts/validate-levels.js` (Node.js) validates level data integrity (tile dimensions, entity counts). Run with `node scripts/validate-levels.js`.
+- **Manual testing**: Play the game in browser; serve `public/` via any HTTP server.
 
 ---
 
 ## Deployment
 
-- **Docker?**: <!-- FILL IN: yes / no — describe Dockerfile / docker-compose setup if yes -->
-- **CI/CD**: <!-- FILL IN: e.g., "GitHub Actions", "GitLab CI", "Jenkins", "none" -->
-- **Deployment method**: <!-- FILL IN: e.g., "Docker image push + Kubernetes", "Laravel Forge", "manual FTP", "Deployer" -->
+- **Docker?**: No
+- **CI/CD**: GitHub Actions (`.github/workflows/deploy-pages.yml`)
+- **Deployment method**: Push to `main` branch auto-deploys `public/` directory to GitHub Pages via `actions/deploy-pages@v4`.
+- **Workflow triggers**: Push to `main` + manual `workflow_dispatch`.
+- **Validation**: Workflow verifies `public/index.html` exists before deploying.
 
 ---
 
 ## Environment Setup
 
-- **Local setup command**: <!-- FILL IN: e.g., "docker compose up -d", "php artisan serve", "symfony server:start" -->
-- **Install dependencies**: <!-- FILL IN: e.g., "composer install", "composer install && npm install && npm run build" -->
-- **Database setup**: <!-- FILL IN: e.g., "php artisan migrate --seed", "php bin/console doctrine:migrations:migrate", "import sql/schema.sql" -->
-- **Environment file**: <!-- FILL IN: e.g., "Copy .env.example to .env and run php artisan key:generate", "Copy .env.dist to .env.local" -->
-- **Required services**: <!-- FILL IN: e.g., "MySQL, Redis", "PostgreSQL, RabbitMQ, Redis", "MySQL only" -->
+- **Local setup command**: Serve the `public/` directory with any static HTTP server:
+  - `cd public && python -m http.server 8000`
+  - `npx serve public`
+  - `php -S localhost:8000 -t public`
+- **Install dependencies**: None required — zero dependencies.
+- **Required services**: None — fully client-side, no backend.
+- **Browser requirement**: Chrome/Firefox/Edge 90+, Safari 15+. ES6 module support required (must be served via HTTP, not `file://`).
+- **Canvas resolution**: 960×540 native, CSS-scaled to viewport.
 
 ---
 
-## Code Quality & Static Analysis (optional — remove if not applicable)
+## Git Workflow
 
-- **Static analysis**: <!-- FILL IN: e.g., "PHPStan level 8 (vendor/bin/phpstan analyse)", "Psalm", "none" -->
-- **Code style**: <!-- FILL IN: e.g., "Laravel Pint (vendor/bin/pint)", "PHP-CS-Fixer (vendor/bin/php-cs-fixer fix)", "PSR-12 manual", "none" -->
-- **Pre-commit hooks**: <!-- FILL IN: e.g., "Husky + lint-staged", "GrumPHP", "none" -->
-- **CI checks**: <!-- FILL IN: e.g., "PHPStan + Pint + PHPUnit in GitHub Actions", "PHP-CS-Fixer + PHPUnit in GitLab CI", "none" -->
+- **Branch strategy**: GitHub Flow — `main` branch with auto-deploy to GitHub Pages.
+- **License**: GPLv3
 
 ---
 
-## API (optional — remove if not applicable)
+## Key Modules / Domains
 
-- **API style**: <!-- FILL IN: e.g., "REST", "GraphQL (Lighthouse)", "JSON-RPC", "none / server-rendered only" -->
-- **API prefix / versioning**: <!-- FILL IN: e.g., "/api/v1/*", "/graphql", "no versioning" -->
-- **Response format**: <!-- FILL IN: e.g., "Laravel API Resources (App\Http\Resources\*)", "Symfony Serializer + DTO", "manual json_encode()", "Fractal transformers" -->
-- **Authentication**: <!-- FILL IN: e.g., "Bearer token via Sanctum", "JWT via lexik/jwt-authentication-bundle", "API key in header" -->
-- **Rate limiting**: <!-- FILL IN: e.g., "Laravel RateLimiter (60/min)", "Symfony rate_limiter", "none" -->
-- **API documentation**: <!-- FILL IN: e.g., "Swagger / OpenAPI via L5-Swagger", "API Platform", "Scribe", "none" -->
-
----
-
-## Git Workflow (optional — remove if not applicable)
-
-- **Branch strategy**: <!-- FILL IN: e.g., "Git Flow (main, develop, feature/*, hotfix/*)", "GitHub Flow (main + feature branches)", "trunk-based development" -->
-- **Branch naming**: <!-- FILL IN: e.g., "feature/JIRA-123-short-description", "feature/short-description", "no convention" -->
-- **Commit conventions**: <!-- FILL IN: e.g., "Conventional Commits (feat:, fix:, chore:)", "Free-form descriptive messages", "Jira ticket prefix" -->
-- **PR process**: <!-- FILL IN: e.g., "Require 1 approval + passing CI", "Self-merge after CI passes", "manual review" -->
-
----
-
-## Key Modules / Domains (optional — remove if not applicable)
-
-<!-- FILL IN: List the main business modules/domains of your application so agents understand the project scope and can navigate the codebase more effectively. Example:
-
-- **Users**: Registration, authentication, profile management (`app/Models/User.php`, `app/Http/Controllers/UserController.php`)
-- **Products**: Product catalog, categories, pricing (`app/Models/Product.php`, `app/Services/ProductService.php`)
-- **Orders**: Order lifecycle, checkout, payments (`app/Models/Order.php`, `app/Services/OrderService.php`)
-- **Reports**: Analytics dashboards, CSV exports (`app/Services/ReportService.php`)
-
-Remove this section if not needed. -->
+- **Core Engine**: Game loop, input, camera, physics, collision detection (`public/src/core/`)
+- **Player**: 12-state character controller with run, jump, wall slide, ledge grab, climb, combat (light/heavy attack, block, parry, dodge with i-frames), stamina management (`public/src/entities/Player.js`)
+- **Enemies**: Base `Enemy` class + 5 types: SentinelDrone (melee patrol), HoverDrone (flying ranged), EnforcerMech (heavy), WardanFrame (Act 1 boss, 3 phases), AxiomCore (final boss, 4 phases) (`public/src/entities/`)
+- **Levels**: 12 levels across 3 acts (Undergrid → Midwire → Spire), tile-based maps with entities, checkpoints, hazards. Defined in `public/src/data/levels.js`.
+- **Rendering**: Procedural Canvas 2D drawing — parallax backgrounds per theme (undergrid/midwire/spire), sprite rendering, object-pooled particles, screen effects (`public/src/rendering/`)
+- **UI**: Canvas-drawn menus, HUD, settings, achievements browser, leaderboard, initials input (`public/src/ui/`)
+- **Story**: 6 in-engine cutscenes with character portraits and typewriter dialog, 4 characters (Kael Voss, Mira, Dekker, AXIOM) (`public/src/story/`)
+- **Systems**: Save/load (localStorage), score tracking, 21 achievements across categories (Combat, Collection, Speed, Movement, Story, Hidden) (`public/src/systems/`)
 
 ---
 
 ## Additional Notes
 
-<!-- FILL IN: Any other project-specific conventions, patterns, or rules that agents should know about. Remove this section if not needed. -->
+- **Zero external dependencies**: No npm packages, no CDN imports, no image/audio assets. Everything is generated procedurally at runtime using Canvas 2D and Web Audio API.
+- **Tile map format**: Levels use a 2D array of tile IDs: 0=air, 1=solid, 2=wall, 3=platform (one-way), 4=hazard, 5=ladder, 6=ledge, 7=decoration, 8=checkpoint, 9=exit.
+- **Entity spawning**: Entities in levels are defined as objects with `{ type, x, y, ... }` and instantiated via `EntityFactory`.
+- **Color palette**: Dark backgrounds (#0a0a12), neon cyan (#00f0ff), magenta (#ff2d7b), amber (#ffaa00) — all defined in `CONFIG.COLORS`.
+- **Speedrun mode**: Continuous timer across all 12 levels, level splits, best time comparison — no cutscenes or saves.
+- **Game constants**: All tunable values (physics, player stats, tile size, colors, states) are centralized in `public/src/data/config.js` under the `CONFIG` export.
